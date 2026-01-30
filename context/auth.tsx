@@ -57,7 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await storage.setItem('refreshToken', refreshToken);
 
         setUser(userData);
-        router.replace('/(tabs)');
+        router.replace('/(auth)/onboarding');
     }
 
     async function signOut() {
