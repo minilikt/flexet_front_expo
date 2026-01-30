@@ -19,6 +19,7 @@ import { Search } from '@/components/search';
 import api from '@/lib/api';
 import { useDebounce } from '@/hooks/useDebounce';
 import { Card, CardContent } from '@/components/ui/card';
+import { ExerciseDetailSheet } from '@/components/workout/ExerciseDetailSheet';
 
 
 export interface WorkoutData {
@@ -166,6 +167,8 @@ export default function WorkoutScreen({
   const isLarge = width >= 1024;
 
   const [workoutData, setWorkoutData] = useState<WorkoutData>(defaultWorkoutData);
+  const [selectedExercise, setSelectedExercise] = useState<ExerciseCardData | null>(null);
+  const [isDetailSheetVisible, setIsDetailSheetVisible] = useState(false);
 
   // Responsive padding and spacing
   const containerPadding = isLarge ? 32 : isTablet ? 24 : 16;
@@ -197,6 +200,8 @@ export default function WorkoutScreen({
           tutAccuracy: 'N/A' // Static as requested for now
         };
 
+        let completedExercisesList: ExerciseCardData[] = [];
+
         // Process Plans to find the actual last completed session
         // Assuming simplified structure based on standard session logs usually returned in plans
         if (plansData.plans && Array.isArray(plansData.plans)) {
@@ -218,14 +223,30 @@ export default function WorkoutScreen({
             // Calculate total weight lifted
             let totalWeight = 0;
             let exerciseCount = 0;
+
             if (lastSession.exercises && Array.isArray(lastSession.exercises)) {
               exerciseCount = lastSession.exercises.length;
-              lastSession.exercises.forEach((ex: any) => {
-                if (ex.sets && Array.isArray(ex.sets)) {
-                  ex.sets.forEach((set: any) => {
-                    totalWeight += (set.weight || 0) * (set.reps || 0);
-                  });
-                }
+
+              completedExercisesList = lastSession.exercises.map((ex: any, idx: number) => {
+                const sets = ex.sets || [];
+                const setWeight = sets.reduce((sum: number, s: any) => sum + ((s.weight || 0) * (s.reps || 0)), 0);
+                const setReps = sets.reduce((sum: number, s: any) => sum + (s.reps || 0), 0);
+                totalWeight += setWeight;
+
+                // Estimations per exercise
+                const exDuration = Math.round(duration * 60 / (exerciseCount || 1)); // split total duration
+                const exCalories = Math.round((lastSession.calories || duration * 5) / (exerciseCount || 1));
+
+                return {
+                  id: ex.workoutExerciseId || `ex-${idx}`,
+                  title: ex.exercise?.name || `Exercise ${idx + 1}`, // Assuming nested exercise object
+                  day: new Date(lastSession.completedAt).toLocaleDateString('en-US', { weekday: 'long' }),
+                  duration: `${exDuration}`,
+                  exerciseCount: `${sets.length}`, // Sets count
+                  tut: 'N/A',
+                  calories: `${exCalories} kcal`,
+                  completed: true
+                };
               });
             }
 
@@ -253,7 +274,8 @@ export default function WorkoutScreen({
             caloriesProgress: summaryData.goalProgress ? Math.round(summaryData.goalProgress * 100) : 0,
             // Example mapping
             caloriesTarget: 300,
-          }
+          },
+          exercisesCompleted: completedExercisesList // Update exercises list
         }));
 
       } catch (error) {
@@ -566,19 +588,27 @@ export default function WorkoutScreen({
                 </View>
 
                 <View className="gap-4">
-                  {workoutData.exercisesCompleted.map((exercise, index) => (
-                    <ExerciseCard
-                      key={exercise.id}
-                      {...exercise}
-                      className={cn(
-                        "border-l-4",
-                        exercise.completed ? "border-l-primary" : "border-l-muted-foreground"
-                      )}
-                      onPress={() => {
-                        console.log('Exercise pressed:', exercise.title);
-                      }}
-                    />
-                  ))}
+                  {workoutData.exercisesCompleted.length > 0 ? (
+                    workoutData.exercisesCompleted.map((exercise, index) => (
+                      <ExerciseCard
+                        key={exercise.id}
+                        {...exercise}
+                        className={cn(
+                          "border-l-4",
+                          exercise.completed ? "border-l-primary" : "border-l-muted-foreground"
+                        )}
+                        onPress={() => {
+                          console.log('Exercise pressed:', exercise.title);
+                        }}
+                        onMorePress={() => {
+                          setSelectedExercise(exercise);
+                          setIsDetailSheetVisible(true);
+                        }}
+                      />
+                    ))
+                  ) : (
+                    <Text className="text-muted-foreground text-center italic py-4">No exercise was completed</Text>
+                  )}
                 </View>
 
                 {/* Summary Stats */}
@@ -657,6 +687,15 @@ export default function WorkoutScreen({
 
         </View>
       </ScrollView>
+
+      <ExerciseDetailSheet
+        isVisible={isDetailSheetVisible}
+        onClose={() => {
+          setIsDetailSheetVisible(false);
+          setSelectedExercise(null);
+        }}
+        exercise={selectedExercise}
+      />
     </SafeAreaView>
   );
 }

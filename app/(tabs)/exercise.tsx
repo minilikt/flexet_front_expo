@@ -78,6 +78,7 @@ export default function ExercisePage() {
     // If no user, redirect or handle appropriately
     if (!user) {
       // router.replace('/(auth)/signin'); // Optional: handle pure protection
+      setLoading(false); // Set loading to false even without user
       return;
     }
 
