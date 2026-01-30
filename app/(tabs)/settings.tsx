@@ -1,16 +1,18 @@
 import { Text } from '@/components/ui/text';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/button';
-import { Link } from 'expo-router';
+import { useAuth } from '@/context/auth';
 
 export default function SettingsScreen() {
+    const { signOut, user } = useAuth();
+
     return (
         <View className="flex-1 bg-background p-6">
             <View className="gap-y-6">
                 <View className="gap-y-2">
                     <Text className="text-2xl font-bold">Account Settings</Text>
                     <Text className="text-muted-foreground">
-                        Manage your profile, notifications, and security settings.
+                        {user ? `Logged in as ${user.email}` : 'Manage your profile, notifications, and security settings.'}
                     </Text>
                 </View>
 
@@ -25,11 +27,9 @@ export default function SettingsScreen() {
                         <Text className="text-muted-foreground text-sm mt-1">Configure how you receive updates.</Text>
                     </View>
 
-                    <Link href="/signin" asChild>
-                        <Button variant="destructive">
-                            <Text>Sign Out</Text>
-                        </Button>
-                    </Link>
+                    <Button variant="destructive" onPress={signOut}>
+                        <Text>Sign Out</Text>
+                    </Button>
                 </View>
             </View>
         </View>

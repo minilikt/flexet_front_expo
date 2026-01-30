@@ -3,12 +3,27 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { Link, Stack } from 'expo-router';
 import * as React from 'react';
-import { View } from 'react-native';
+import { View, Alert } from 'react-native';
+import { useAuth } from '@/context/auth';
 
 export default function SignUpScreen() {
     const [name, setName] = React.useState('');
     const [email, setEmail] = React.useState('');
     const [password, setPassword] = React.useState('');
+    const [isSubmitting, setIsSubmitting] = React.useState(false);
+    const { signUp } = useAuth();
+
+    const handleSignUp = async () => {
+        if (!email || !password) return;
+        setIsSubmitting(true);
+        try {
+            await signUp(email, password);
+        } catch (error: any) {
+            Alert.alert('Registration Failed', error.response?.data?.message || 'Could not create account');
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
 
     return (
         <View className="flex-1 justify-center p-6 bg-background">
@@ -29,6 +44,7 @@ export default function SignUpScreen() {
                             placeholder="John Doe"
                             value={name}
                             onChangeText={setName}
+                            editable={!isSubmitting}
                         />
                     </View>
 
@@ -40,6 +56,7 @@ export default function SignUpScreen() {
                             onChangeText={setEmail}
                             keyboardType="email-address"
                             autoCapitalize="none"
+                            editable={!isSubmitting}
                         />
                     </View>
 
@@ -50,11 +67,12 @@ export default function SignUpScreen() {
                             value={password}
                             onChangeText={setPassword}
                             secureTextEntry
+                            editable={!isSubmitting}
                         />
                     </View>
 
-                    <Button className="mt-2">
-                        <Text>Sign Up</Text>
+                    <Button className="mt-2" onPress={handleSignUp} disabled={isSubmitting}>
+                        <Text>{isSubmitting ? 'Creating account...' : 'Sign Up'}</Text>
                     </Button>
 
                     <View className="flex-row justify-center gap-x-1">
