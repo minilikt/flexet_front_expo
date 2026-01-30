@@ -4,8 +4,18 @@ import api from '@/lib/api';
 import { router } from 'expo-router';
 
 interface User {
+    id: string;
     userId: string;
     email: string;
+    name?: string;
+    avatar?: string;
+    goal?: string;
+    trainingLevel?: string;
+    gender?: string;
+    age?: number;
+    height?: number;
+    weight?: number;
+    goalWeight?: number;
 }
 
 interface AuthContextType {
@@ -31,6 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const token = await storage.getItem('accessToken');
             if (token) {
                 const response = await api.get('/auth/me');
+                // The backend now returns { success: true, data: user } via sendResponse
                 setUser(response.data.data);
             }
         } catch (error) {

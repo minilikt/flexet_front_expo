@@ -11,7 +11,7 @@ export default function TabsLayout() {
         <Tabs
             screenOptions={{
                 tabBarActiveTintColor: theme.colors.primary,
-                headerShown: true,
+                headerShown: false,
             }}
         >
             <Tabs.Screen
