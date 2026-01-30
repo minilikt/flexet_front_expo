@@ -168,11 +168,29 @@ Log daily readiness metrics.
 ## 🔍 Exercises (`/api/exercises`)
 
 ### GET `/`
-Search the exercise library.
-- **Query Params**: `search=bench`, `muscleId=uuid`
+Search the exercise library using robust filters.
+- **Query Params**:
+  - `search`: Partial name match (e.g., "bench")
+  - `muscle`: Filter by muscle name (e.g., "Chest")
+  - `equipment`: Filter by equipment name (e.g., "Dumbbells")
+  - `category`: Filter by category name (e.g., "Strength")
 - **Response (200)**:
   ```json
-  [ { "id": "uuid", "name": "Bench Press", "muscles": [...] } ]
+  {
+    "success": true,
+    "message": "Exercises fetched successfully",
+    "data": {
+      "count": 15,
+      "exercises": [
+        {
+          "id": "uuid",
+          "name": "Barbell Bench Press",
+          "muscles": [{ "muscle": { "name": "Chest" }, "role": "PRIMARY" }],
+          "equipment": [...]
+        }
+      ]
+    }
+  }
   ```
 
 ### GET `/metadata`

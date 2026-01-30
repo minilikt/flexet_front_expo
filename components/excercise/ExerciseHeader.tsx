@@ -1,0 +1,62 @@
+import React from 'react';
+import { View, TouchableOpacity, Platform } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { router } from 'expo-router';
+import { Icon } from '@/components/ui/icon';
+import { ChevronLeft } from 'lucide-react-native';
+
+interface ExerciseHeaderProps {
+  title: string;
+  currentTime: string;
+  onBack?: () => void;
+  onFinish?: () => void;
+  isTablet?: boolean;
+}
+
+const ExerciseHeader: React.FC<ExerciseHeaderProps> = React.memo(({
+  title, currentTime, onBack, onFinish, isTablet = false
+}) => {
+
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
+    } else {
+      router.back();
+    }
+  };
+
+  return (
+    <View className="bg-background">
+      <View className="flex-row items-center justify-between">
+        <TouchableOpacity
+          onPress={handleBack}
+          className="flex-row items-center gap-4"
+          accessible
+          accessibilityLabel="Go back"
+          accessibilityRole="button"
+        >
+          <Icon as={ChevronLeft} size={27} className="text-white" />
+          <View className="flex-1">
+            <Text className={cn("font-bold text-white", isTablet ? "text-lg" : "text-base")}>{title}</Text>
+            <View className="flex-row items-center gap-2 mt-1">
+              <Text className={cn("font-bold text-white", isTablet ? "text-2xl" : "text-3xl")}>{currentTime}</Text>
+            </View>
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={onFinish}
+          className="px-6 py-2 rounded-full bg-primary"
+          accessible
+          accessibilityLabel="Finish workout"
+          accessibilityRole="button"
+        >
+          <Text className={cn("font-bold uppercase text-primary-foreground", isTablet ? "text-base" : "text-sm")}>Finish</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+});
+
+export default ExerciseHeader;
