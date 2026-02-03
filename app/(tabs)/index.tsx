@@ -16,6 +16,9 @@ import { useAuth } from '@/context/auth';
 import { homeService } from '@/services/homeService';
 import { analyticsService } from '@/services/analyticsService';
 import { mapHomeData } from '@/utils/homeDataMapper';
+import { useLocalData } from '@/hooks/useLocalData';
+import { Skeleton } from '@/components/ui/skeleton';
+
 
 // Mock data as fallback
 const MOCK_DATA = {
@@ -56,23 +59,53 @@ const MOCK_DATA = {
 
 export default function HomePage() {
     const { user: authUser } = useAuth();
+    const { getProfile, getAnalytics, sync } = useLocalData();
     const [data, setData] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    const loadLocalData = async () => {
+        try {
+            const [profile, summary] = await Promise.all([
+                getProfile(),
+                getAnalytics('summary_Week')
+            ]);
+
+            const displayProfile = authUser || profile;
+
+            if (displayProfile) {
+                // Show at least the profile/header immediately
+                console.log('[HomePage] Loaded local data (at least profile)');
+                const mappedData = mapHomeData(summary || {}, { user: displayProfile });
+                setData(mappedData);
+                setIsLoading(false);
+            }
+        } catch (err) {
+            console.error('Failed to load local data:', err);
+        }
+    };
+
     const fetchData = async () => {
         try {
-            setIsLoading(true);
+            if (!data) setIsLoading(true);
             setError(null);
 
-            const [summaryData, profileRes, timeTrend, caloriesTrend, workoutTrend, progressTrend] = await Promise.all([
-                analyticsService.getSummary('Week'),
-                homeService.getUserProfile(),
+            // Sync from backend to SQLite
+            await sync();
+
+            // Refresh from updated local DB
+            const [profile, summary, timeTrend, caloriesTrend, workoutTrend, progressTrend] = await Promise.all([
+                getProfile(),
+                getAnalytics('summary_Week'),
                 analyticsService.getTrends('Time', 'Week').catch(() => null),
                 analyticsService.getTrends('Calories', 'Week').catch(() => null),
                 analyticsService.getTrends('Workout', 'Week').catch(() => null),
                 analyticsService.getTrends('Progress', 'Week').catch(() => null),
             ]);
+
+            if (!profile || !summary) {
+                throw new Error('No data available');
+            }
 
             const trends = {
                 time: timeTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
@@ -81,28 +114,52 @@ export default function HomePage() {
                 progress: progressTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
             };
 
-            const mappedData = mapHomeData(summaryData, profileRes.data, trends);
+            const mappedData = mapHomeData(summary, { user: authUser || profile }, trends);
             setData(mappedData);
         } catch (err) {
-            console.error('Failed to fetch home data:', err);
-            setError('Could not load dashboard data. Please try again.');
+            console.error('Failed to sync/fetch home data:', err);
+            if (!data) {
+                setError('Could not load dashboard data. Please check your connection.');
+            }
         } finally {
             setIsLoading(false);
         }
     };
 
     useEffect(() => {
-        fetchData();
-    }, []);
+        const init = async () => {
+            await loadLocalData();
+            await fetchData();
+        };
+        init();
+    }, [authUser?.localAvatar]);
+
 
     if (isLoading && !data) {
         return (
-            <SafeAreaView className="flex-1 bg-background items-center justify-center">
-                <ActivityIndicator size="large" color="#259CD5" />
-                <Text className="text-muted-foreground mt-4">Loading your progress...</Text>
+            <SafeAreaView className="flex-1 bg-background px-4">
+                <View className="flex-row justify-between items-center pt-4 mb-12">
+                    <View className="flex-row items-center flex-1">
+                        <Skeleton className="w-12 h-12 rounded-full" />
+                        <View className="ml-4 flex-1 gap-2">
+                            <Skeleton className="w-24 h-8" />
+                            <Skeleton className="w-40 h-4" />
+                        </View>
+                    </View>
+                    <View className="flex-row gap-3">
+                        <Skeleton className="w-10 h-10 rounded-full" />
+                        <Skeleton className="w-10 h-10 rounded-full" />
+                    </View>
+                </View>
+                <View className="gap-8">
+                    <Skeleton className="w-full h-48 rounded-3xl" />
+                    <Skeleton className="w-full h-40 rounded-3xl" />
+                    <Skeleton className="w-full h-32 rounded-3xl" />
+                </View>
             </SafeAreaView>
         );
     }
+
 
     if (error && !data) {
         return (

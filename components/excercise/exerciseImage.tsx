@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Image } from 'react-native';
 import { cn } from '@/lib/utils';
+import { imageService } from '@/services/imageService';
 
 interface ExerciseImageProps {
   uri: string;
@@ -9,6 +10,34 @@ interface ExerciseImageProps {
 
 const ExerciseImage: React.FC<ExerciseImageProps> = React.memo(({ uri, isTablet = false }) => {
   const size = isTablet ? 280 : 256;
+  const [displayUri, setDisplayUri] = useState<string>(uri);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function handleCaching() {
+      if (!uri || typeof uri !== 'string' || !uri.startsWith('http')) {
+        return;
+      }
+
+      // 1. Check if already cached
+      const localPath = await imageService.isGifCached(uri);
+      if (localPath && isMounted) {
+        setDisplayUri(localPath);
+        return;
+      }
+
+      // 2. If not cached, display remote but trigger background cache
+      setDisplayUri(uri);
+      const cachedPath = await imageService.cacheGif(uri);
+      if (cachedPath && isMounted) {
+        setDisplayUri(cachedPath);
+      }
+    }
+
+    handleCaching();
+    return () => { isMounted = false; };
+  }, [uri]);
 
   return (
     <View className="relative items-center justify-center" style={{ width: size, height: size }}>
@@ -25,7 +54,7 @@ const ExerciseImage: React.FC<ExerciseImageProps> = React.memo(({ uri, isTablet 
         style={{ width: size, height: size }}
       >
         <Image
-          source={typeof uri === 'string' ? { uri } : uri}
+          source={typeof displayUri === 'string' ? { uri: displayUri } : displayUri}
           className="w-full h-full"
           resizeMode="cover"
         />

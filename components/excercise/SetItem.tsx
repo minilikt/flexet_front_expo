@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, TouchableOpacity } from 'react-native';
+import { View, TouchableOpacity, TextInput } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
@@ -11,17 +11,16 @@ interface SetItemProps {
   set: ExerciseSet;
   status: SetStatus;
   onComplete?: () => void;
+  onUpdate?: (updates: Partial<ExerciseSet>) => void;
   isTablet?: boolean;
 }
 
-const SetItem: React.FC<SetItemProps> = React.memo(({ set, status, onComplete, isTablet = false }) => {
+const SetItem: React.FC<SetItemProps> = React.memo(({ set, status, onComplete, onUpdate, isTablet = false }) => {
   const isDisabled = status === 'upcoming';
   const isCompleted = status === 'completed';
 
   return (
-    <TouchableOpacity
-      onPress={!isDisabled ? onComplete : undefined}
-      activeOpacity={isDisabled ? 1 : 0.7}
+    <View
       className={cn(
         "flex-row items-center justify-between px-4 py-3 rounded-2xl border mb-3",
         isCompleted ? "bg-primary border-primary" : "bg-card border-primary",
@@ -29,12 +28,16 @@ const SetItem: React.FC<SetItemProps> = React.memo(({ set, status, onComplete, i
         !isDisabled && !isCompleted && "shadow-md shadow-primary/20",
         isTablet ? "py-4 px-6" : "py-3 px-4"
       )}
-      accessible
-      accessibilityLabel={`Set ${set.id}, ${set.weight} kg, ${set.reps} reps`}
-      accessibilityRole="button"
-      accessibilityState={{ checked: isCompleted, disabled: isDisabled }}
     >
-      <View className="flex-row items-center gap-4">
+      <TouchableOpacity
+        onPress={!isDisabled ? onComplete : undefined}
+        activeOpacity={isDisabled ? 1 : 0.7}
+        className="flex-row items-center gap-4 flex-1"
+        accessible
+        accessibilityLabel={`Set ${set.id}, ${set.weight} kg, ${set.reps} reps`}
+        accessibilityRole="button"
+        accessibilityState={{ checked: isCompleted, disabled: isDisabled }}
+      >
         <View
           className={cn(
             "w-6 h-6 rounded-full items-center justify-center border-2",
@@ -56,46 +59,48 @@ const SetItem: React.FC<SetItemProps> = React.memo(({ set, status, onComplete, i
         )}>
           {set.id}
         </Text>
-      </View>
+      </TouchableOpacity>
 
-      <View className="flex-row items-center gap-3">
-        <View className={cn(
-          "px-3 py-2 rounded-xl min-w-[64px]",
-          isCompleted ? "bg-white/20" : "bg-secondary"
-        )}>
+      <View className="flex-row items-center gap-2">
+        <View className="flex-row items-center gap-1">
+          <TextInput
+            className={cn(
+              "px-2 py-1 rounded-xl min-w-[50px] font-bold text-center",
+              isCompleted ? "bg-white/20 text-primary-foreground" : "bg-secondary text-foreground",
+              isTablet ? "text-xl h-10" : "text-lg h-9"
+            )}
+            keyboardType="numeric"
+            value={set.weight.toString()}
+            onChangeText={(val) => onUpdate?.({ weight: parseFloat(val) || 0 })}
+            editable={!isDisabled}
+            selectTextOnFocus
+          />
           <Text className={cn(
-            "font-bold text-center",
-            isCompleted ? "text-primary-foreground" : "text-foreground",
-            isTablet ? "text-2xl" : "text-xl"
-          )}>
-            {set.weight}
-          </Text>
+            isCompleted ? "text-primary-foreground" : isDisabled ? "text-muted-foreground" : "text-foreground",
+            isTablet ? "text-sm" : "text-[10px]"
+          )}>KG</Text>
         </View>
-        <Text className={cn(
-          isCompleted ? "text-primary-foreground" : isDisabled ? "text-muted-foreground" : "text-foreground",
-          isTablet ? "text-base" : "text-sm"
-        )}>KG</Text>
-      </View>
 
-      <View className="flex-row items-center gap-3">
-        <View className={cn(
-          "px-3 py-2 rounded-xl min-w-[64px]",
-          isCompleted ? "bg-white/20" : "bg-secondary"
-        )}>
+        <View className="flex-row items-center gap-1">
+          <TextInput
+            className={cn(
+              "px-2 py-1 rounded-xl min-w-[50px] font-bold text-center",
+              isCompleted ? "bg-white/20 text-primary-foreground" : "bg-secondary text-foreground",
+              isTablet ? "text-xl h-10" : "text-lg h-9"
+            )}
+            keyboardType="numeric"
+            value={set.reps.toString()}
+            onChangeText={(val) => onUpdate?.({ reps: parseInt(val) || 0 })}
+            editable={!isDisabled}
+            selectTextOnFocus
+          />
           <Text className={cn(
-            "font-bold text-center",
-            isCompleted ? "text-primary-foreground" : "text-foreground",
-            isTablet ? "text-2xl" : "text-xl"
-          )}>
-            {set.reps}
-          </Text>
+            isCompleted ? "text-primary-foreground" : isDisabled ? "text-muted-foreground" : "text-foreground",
+            isTablet ? "text-sm" : "text-[10px]"
+          )}>Reps</Text>
         </View>
-        <Text className={cn(
-          isCompleted ? "text-primary-foreground" : isDisabled ? "text-muted-foreground" : "text-foreground",
-          isTablet ? "text-base" : "text-sm"
-        )}>Reps</Text>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 });
 

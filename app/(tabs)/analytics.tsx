@@ -19,6 +19,7 @@ import { ClockIcon, Target } from 'lucide-react-native';
 import TimeFilterButton from '../../components/analysis/timeFilter.button';
 import { FireIcon } from '../../components/icons';
 import { analyticsService, AnalyticsSummary, ChartData } from '@/services/analyticsService';
+import { useLocalData } from '@/hooks/useLocalData';
 
 const { width: screenWidth } = Dimensions.get('window');
 
@@ -66,6 +67,7 @@ const getChartConfig = (colorScheme: 'light' | 'dark' | 'none', metric: string) 
 
 export default function Analytics({ className }: AnalyticsProps) {
   const { colorScheme } = useColorScheme();
+  const { getAnalytics, sync } = useLocalData();
   const isDark = colorScheme === 'dark';
   const [activeTimeFilter, setActiveTimeFilter] = useState<TimeFilter>('Week');
   const [activeMetricFilter, setActiveMetricFilter] = useState<MetricFilter>('Calories');
@@ -75,39 +77,53 @@ export default function Analytics({ className }: AnalyticsProps) {
   const [trends, setTrends] = useState<ChartData | null>(null);
   const [distribution, setDistribution] = useState<{ [key: string]: number }>({});
   const [loading, setLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const timeFilters: TimeFilter[] = ['Week', 'Month', 'Year', 'All'];
   const metricFilters: MetricFilter[] = ['Weight', 'Calories', 'Time'];
 
   useEffect(() => {
-    const fetchSummaryAndDist = async () => {
+    const loadAllData = async () => {
       setLoading(true);
       try {
-        const [sum, dist] = await Promise.all([
-          analyticsService.getSummary(activeTimeFilter),
-          analyticsService.getMuscleDistribution(activeTimeFilter)
+        // 1. Try Local First
+        const [localSum, localDist, localTrends] = await Promise.all([
+          getAnalytics(`summary_${activeTimeFilter}`),
+          getAnalytics(`muscles_${activeTimeFilter}`),
+          getAnalytics(`trends_${activeMetricFilter}_${activeTimeFilter}`)
         ]);
-        setSummary(sum);
-        setDistribution(dist);
+
+        if (localSum) setSummary(localSum);
+        if (localDist) setDistribution(localDist);
+        if (localTrends) setTrends(localTrends);
+
+        if (localSum || localDist || localTrends) {
+          setLoading(false);
+        }
+
+        // 2. Background Sync
+        setIsSyncing(true);
+        await sync();
+
+        // 3. Refresh from Remote
+        const [remoteSum, remoteDist, remoteTrends] = await Promise.all([
+          analyticsService.getSummary(activeTimeFilter),
+          analyticsService.getMuscleDistribution(activeTimeFilter),
+          analyticsService.getTrends(activeMetricFilter, activeTimeFilter)
+        ]);
+
+        setSummary(remoteSum);
+        setDistribution(remoteDist);
+        setTrends(remoteTrends);
       } catch (err) {
-        console.error('Failed to fetch summary:', err);
+        console.error('Failed to load analytics data:', err);
       } finally {
         setLoading(false);
+        setIsSyncing(false);
       }
     };
-    fetchSummaryAndDist();
-  }, [activeTimeFilter]);
 
-  useEffect(() => {
-    const fetchTrends = async () => {
-      try {
-        const data = await analyticsService.getTrends(activeMetricFilter, activeTimeFilter);
-        setTrends(data);
-      } catch (err) {
-        console.error('Failed to fetch trends:', err);
-      }
-    };
-    fetchTrends();
+    loadAllData();
   }, [activeTimeFilter, activeMetricFilter]);
 
   const radarChartData = useMemo(() => {

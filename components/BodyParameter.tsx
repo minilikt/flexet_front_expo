@@ -5,6 +5,7 @@ import {
   Dimensions,
   Pressable,
   ActivityIndicator,
+  TouchableOpacity,
 } from 'react-native';
 import { LineChart } from 'react-native-chart-kit';
 import { useColorScheme } from 'nativewind';
@@ -13,6 +14,7 @@ import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 import { analyticsService, ChartData } from '@/services/analyticsService';
 import { homeService } from '@/services/homeService';
+import { useLocalData } from '@/hooks/useLocalData';
 
 const { width: screenWidth } = Dimensions.get('window');
 
@@ -48,6 +50,7 @@ const getChartConfig = (colorScheme: 'light' | 'dark' | 'none') => {
 
 export function BodyParameterChart({ className }: BodyParameterChartProps) {
   const { colorScheme } = useColorScheme();
+  const { getAnalytics, getProfile, sync } = useLocalData();
   const isDark = colorScheme === 'dark';
   const [activeTimeFilter, setActiveTimeFilter] = useState('1 Week');
   const [trends, setTrends] = useState<ChartData | null>(null);
@@ -60,6 +63,20 @@ export function BodyParameterChart({ className }: BodyParameterChartProps) {
     const fetchData = async () => {
       setLoading(true);
       try {
+        // 1. Try local
+        const [localTrends, localProfile] = await Promise.all([
+          getAnalytics(`trends_Weight_${activeTimeFilter}`),
+          getProfile()
+        ]);
+
+        if (localTrends) setTrends(localTrends);
+        if (localProfile) setProfile(localProfile);
+
+        if (localTrends || localProfile) {
+          setLoading(false);
+        }
+
+        // 2. Refresh from remote
         const [trendData, profileData] = await Promise.all([
           analyticsService.getTrends('Weight', activeTimeFilter),
           homeService.getUserProfile()
@@ -75,10 +92,11 @@ export function BodyParameterChart({ className }: BodyParameterChartProps) {
     fetchData();
   }, [activeTimeFilter]);
 
-  const currentWeight = trends?.datasets[0].data.slice(-1)[0] || 0;
-  const startWeight = trends?.datasets[0].data[0] || 0;
+  const hasData = trends && trends.labels.length > 0 && trends.labels[0] !== 'No Data';
+  const currentWeight = hasData ? (trends?.datasets[0].data.slice(-1)[0] || 0) : 0;
+  const startWeight = hasData ? (trends?.datasets[0].data[0] || 0) : 0;
   const goalWeight = profile?.goalWeight || 70;
-  const change = startWeight !== 0 ? ((currentWeight - startWeight) / startWeight) * 100 : 0;
+  const change = (hasData && startWeight !== 0) ? ((currentWeight - startWeight) / startWeight) * 100 : 0;
   const isPositiveChange = change >= 0;
 
   const progressPercent = useMemo(() => {
@@ -147,6 +165,16 @@ export function BodyParameterChart({ className }: BodyParameterChartProps) {
         <View className="rounded-xl p-4 bg-muted/30 items-center justify-center min-h-[220px]">
           {loading ? (
             <ActivityIndicator size="large" color="#3B82F6" />
+          ) : !hasData ? (
+            <View className="items-center space-y-2">
+              <Text className="text-muted-foreground text-center italic">No weight records found for this period</Text>
+              <TouchableOpacity
+                onPress={() => sync()}
+                className="bg-primary/10 px-4 py-2 rounded-full"
+              >
+                <Text className="text-primary font-semibold text-xs transition-opacity active:opacity-50">Log Body Weight in Profile</Text>
+              </TouchableOpacity>
+            </View>
           ) : (
             <LineChart
               data={chartData}

@@ -109,14 +109,14 @@ Creates or updates the multi-week adaptive training plan.
   { "message": "Workout plan generated successfully", "plan": { "id": "uuid", "sessions": [...] } }
   ```
 
-### GET `/my-plans`
+### GET `/plans`
 Retrieves all workout plans for the user.
 - **Response (200)**:
   ```json
   { "plans": [ { "id": "...", "status": "ACTIVE", "sessions": [...] } ] }
   ```
 
-### GET `/active-session`
+### GET `/session`
 Retrieves the current incomplete session for the active plan.
 - **Response (200)**:
   ```json

@@ -37,11 +37,11 @@ const ExerciseHeader: React.FC<ExerciseHeaderProps> = React.memo(({
           accessibilityLabel="Go back"
           accessibilityRole="button"
         >
-          <Icon as={ChevronLeft} size={27} className="text-white" />
+          <Icon as={ChevronLeft} size={27} className="text-forground" />
           <View className="flex-1">
-            <Text className={cn("font-bold text-white", isTablet ? "text-lg" : "text-base")}>{title}</Text>
+            <Text className={cn("font-bold text-forground", isTablet ? "text-lg" : "text-base")}>{title}</Text>
             <View className="flex-row items-center gap-2 mt-1">
-              <Text className={cn("font-bold text-white", isTablet ? "text-2xl" : "text-3xl")}>{currentTime}</Text>
+              <Text className={cn("font-bold text-forground", isTablet ? "text-2xl" : "text-3xl")}>{currentTime}</Text>
             </View>
           </View>
         </TouchableOpacity>

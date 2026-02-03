@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { storage } from '@/lib/storage';
 import api from '@/lib/api';
 import { router } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { localDbService } from '@/services/localDbService';
 
 interface User {
     id: string;
@@ -9,6 +11,7 @@ interface User {
     email: string;
     name?: string;
     avatar?: string;
+    localAvatar?: string;
     goal?: string;
     trainingLevel?: string;
     gender?: string;
@@ -32,6 +35,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const db = useSQLiteContext();
 
     useEffect(() => {
         checkAuth();
@@ -39,11 +43,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     async function checkAuth() {
         try {
+            // Try local first
+            const localUser = await localDbService.getUserProfile(db);
+            if (localUser) {
+                setUser(localUser);
+                setIsLoading(false);
+            }
+
             const token = await storage.getItem('accessToken');
             if (token) {
                 const response = await api.get('/auth/me');
-                // The backend now returns { success: true, data: user } via sendResponse
-                setUser(response.data.data);
+                const userData = response.data.data;
+                setUser(userData);
+
+                // Preserve local avatar if it exists in current state or local DB
+                if (localUser?.localAvatar) {
+                    userData.localAvatar = localUser.localAvatar;
+                }
+
+                setUser({ ...userData });
+                await localDbService.saveUserProfile(db, userData);
             }
         } catch (error) {
             console.error('Auth check failed', error);
@@ -59,6 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await storage.setItem('refreshToken', refreshToken);
 
         setUser(userData);
+        await localDbService.saveUserProfile(db, userData);
         router.replace('/(tabs)');
     }
 
@@ -69,6 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await storage.setItem('refreshToken', refreshToken);
 
         setUser(userData);
+        await localDbService.saveUserProfile(db, userData);
         router.replace('/(auth)/onboarding');
     }
 

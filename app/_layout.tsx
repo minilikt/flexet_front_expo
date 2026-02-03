@@ -13,16 +13,22 @@ export {
   ErrorBoundary,
 } from 'expo-router';
 
+import { SQLiteProvider } from 'expo-sqlite';
+import { DATABASE_NAME, migrateDbIfNeeded } from '@/services/localDbService';
+
 export default function RootLayout() {
   const { colorScheme } = useColorScheme();
 
   return (
-    <AuthProvider>
-      <ThemeProvider value={NAV_THEME[colorScheme ?? 'light']}>
-        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-        <Stack />
-        <PortalHost />
-      </ThemeProvider>
-    </AuthProvider>
+    <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded}>
+      <AuthProvider>
+        <ThemeProvider value={NAV_THEME[colorScheme ?? 'light']}>
+          <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+          <Stack screenOptions={{ headerShown: false }} />
+          <PortalHost />
+        </ThemeProvider>
+      </AuthProvider>
+    </SQLiteProvider>
   );
 }
+

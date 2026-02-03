@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Link } from 'expo-router';
-import { Bell, Settings, Edit } from 'lucide-react-native';
+import { Bell, Settings, Edit, Database, Dumbbell, Clock, Calendar } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/context/auth';
@@ -25,11 +25,12 @@ export default function ProfileScreen() {
   const isDarkMode = colorScheme === 'dark';
 
   const completedStats = [
-    { icon: '🏋️', number: '224', label: 'Exercises' },
-    { icon: '⏰', number: '26', label: 'Hours' },
-    { icon: '📅', number: '15', label: 'Days' },
+    { icon: <Dumbbell size={24} color="#3b82f6" />, number: '224', label: 'Exercises' },
+    { icon: <Clock size={24} color="#3b82f6" />, number: '26', label: 'Hours' },
+    { icon: <Calendar size={24} color="#3b82f6" />, number: '15', label: 'Days' },
   ];
 
+  /*
   const bestOf = [
     { icon: '🏋️', name: 'Bench Press', weight: '85 kg × 6 reps' },
     { icon: '💪', name: 'Biceps Curl', weight: '25 kg × 6 reps' },
@@ -38,6 +39,7 @@ export default function ProfileScreen() {
     { icon: '🦵', name: 'Squat', weight: '105 kg × 5 reps' },
     { icon: '❤️', name: 'Run', weight: '2.6 km' },
   ];
+  */
 
   return (
     <View className="flex-1 bg-background">
@@ -64,7 +66,7 @@ export default function ProfileScreen() {
           <View className="mb-6">
             <Image
               source={{
-                uri: user?.avatar || 'https://api.builder.io/api/v1/image/assets/TEMP/cb3316233137a831d3fa09f40b8a606bc0713bc9?width=138',
+                uri: user?.localAvatar || user?.avatar || 'https://api.builder.io/api/v1/image/assets/TEMP/cb3316233137a831d3fa09f40b8a606bc0713bc9?width=138',
               }}
               className="w-16 h-16 rounded-full border-4 border-primary"
               style={{ width: 69, height: 69 }}
@@ -97,6 +99,7 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </Link>
 
+
             <Link href="/edit-profile" asChild>
               <TouchableOpacity
                 className="w-12 h-12 rounded-full items-center justify-center bg-primary"
@@ -104,7 +107,16 @@ export default function ProfileScreen() {
                 <Edit size={20} className="text-primary-foreground" />
               </TouchableOpacity>
             </Link>
+
+            <Link href="/debug-db" asChild>
+              <TouchableOpacity
+                className="w-12 h-12 rounded-full items-center justify-center bg-zinc-800"
+              >
+                <Database size={20} color="white" />
+              </TouchableOpacity>
+            </Link>
           </View>
+
         </View>
 
         {/* Stats Card */}
@@ -144,7 +156,7 @@ export default function ProfileScreen() {
           <View className="flex-row justify-center items-center">
             {completedStats.map((stat, index) => (
               <View key={index} className="items-center mx-4">
-                <Text className="text-2xl mb-1">{stat.icon}</Text>
+                <View className="mb-1">{stat.icon}</View>
                 <Text className="text-xs font-bold text-foreground">
                   {stat.number} {stat.label}
                 </Text>
@@ -154,6 +166,7 @@ export default function ProfileScreen() {
         </View>
 
         {/* Best Of Section */}
+        {/*
         <View>
           <Text className="text-xl font-bold text-center mb-6 text-foreground">
             Best Of
@@ -185,6 +198,7 @@ export default function ProfileScreen() {
             ))}
           </View>
         </View>
+        */}
       </ScrollView>
     </View>
   );

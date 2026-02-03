@@ -61,6 +61,7 @@ export interface ExerciseScreenProps {
   saving?: boolean;
   onFinish?: () => void;
   onSetComplete?: (setId: number) => void;
+  onSetUpdate?: (setId: number, updates: Partial<ExerciseSet>) => void;
   onAddSet?: () => void;
   onTimerAdjust?: (adjustment: number) => void;
   onSkipRest?: () => void;
@@ -77,6 +78,7 @@ export default function ExerciseScreen({
   onBack,
   onFinish,
   onSetComplete,
+  onSetUpdate,
   onAddSet,
   onTimerAdjust,
   onSkipRest,
@@ -162,6 +164,7 @@ export default function ExerciseScreen({
                 set={set}
                 status={getSetStatus(set.id)}
                 onComplete={() => handleSetComplete(set.id)}
+                onUpdate={(updates) => onSetUpdate?.(set.id, updates)}
                 isTablet={isTablet}
               />
             ))}

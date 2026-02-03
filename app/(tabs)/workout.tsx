@@ -20,6 +20,8 @@ import api from '@/lib/api';
 import { useDebounce } from '@/hooks/useDebounce';
 import { Card, CardContent } from '@/components/ui/card';
 import { ExerciseDetailSheet } from '@/components/workout/ExerciseDetailSheet';
+import { useLocalData } from '@/hooks/useLocalData';
+import { Skeleton } from '@/components/ui/skeleton';
 
 
 export interface WorkoutData {
@@ -124,26 +126,6 @@ const defaultWorkoutData: WorkoutData = {
       calories: '65 kcal',
       completed: true,
     },
-    {
-      id: '2',
-      title: 'Pull ups',
-      day: 'Monday',
-      duration: '90',
-      exerciseCount: '3',
-      tut: '85%',
-      calories: '45 kcal',
-      completed: true,
-    },
-    {
-      id: '3',
-      title: 'Squats',
-      day: 'Monday',
-      duration: '120',
-      exerciseCount: '4',
-      tut: '75%',
-      calories: '80 kcal',
-      completed: true,
-    },
   ],
   categories: [
     { id: 'barbell', label: 'Barbell', icon: <BarbellIcon />, isActive: true },
@@ -157,6 +139,7 @@ export default function WorkoutScreen({
   data = defaultWorkoutData,
   onDaySelect,
 }: WorkoutScreenProps) {
+  const { getProfile, getPlans, getAnalytics, sync, searchExercises } = useLocalData();
   const [searchText, setSearchText] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -167,6 +150,7 @@ export default function WorkoutScreen({
   const isLarge = width >= 1024;
 
   const [workoutData, setWorkoutData] = useState<WorkoutData>(defaultWorkoutData);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [selectedExercise, setSelectedExercise] = useState<ExerciseCardData | null>(null);
   const [isDetailSheetVisible, setIsDetailSheetVisible] = useState(false);
 
@@ -179,48 +163,94 @@ export default function WorkoutScreen({
   const bodySize = isTablet ? 16 : 14;
 
   useEffect(() => {
-    async function fetchData() {
+    async function loadData() {
       try {
-        // Parallel fetch for efficiency
-        const [summaryRes, plansRes] = await Promise.all([
-          api.get('/analytics/summary'),
-          api.get('/workout/my-plans')
+        const [localSummary, localPlans] = await Promise.all([
+          getAnalytics('summary_Week'),
+          getPlans()
         ]);
 
-        const summaryData = summaryRes.data || {};
-        const plansData = plansRes.data || {};
+        // Prioritize local data if anything is found
+        if (localSummary || (localPlans && localPlans.length > 0)) {
+          console.log('[WorkoutScreen] Loading from local cache');
+          processData(localSummary || {}, localPlans || []);
+          setIsInitialLoading(false);
+        }
 
-        let lastWorkoutUpdates = {
-          streak: summaryData.streak || 0,
-          progress: summaryData.goalProgress ? Math.round(summaryData.goalProgress * 100) : 0,
-          exerciseCompleted: 0,
-          duration: '0 min',
-          caloriesBurned: '0 kcal',
-          weightLifted: '0 kg',
-          tutAccuracy: 'N/A' // Static as requested for now
-        };
 
-        let completedExercisesList: ExerciseCardData[] = [];
+        // 2. Background Sync
+        await sync();
 
-        // Process Plans to find the actual last completed session
-        // Assuming simplified structure based on standard session logs usually returned in plans
-        if (plansData.plans && Array.isArray(plansData.plans)) {
-          // Flatten sessions from all plans and sort by date if date exists, or find 'COMPLETED' status
-          const allSessions = plansData.plans.flatMap((plan: any) => plan.sessions || []);
+        // 3. Refresh with Latest
+        const [remoteSummary, remotePlans] = await Promise.all([
+          getAnalytics('summary_Week'),
+          getPlans()
+        ]);
 
-          // Naive find last completed - assuming sessions have status or we just check the last one that has data
-          // In a real scenario, we'd sort by completedAt date.
-          // Let's look for a session that looks "done" (has duration or exercises with sets)
+        if (remoteSummary || remotePlans) {
+          console.log('[WorkoutScreen] refreshing with latest sync data');
+          processData(remoteSummary || localSummary || {}, remotePlans || localPlans || []);
+        }
+      } catch (error) {
+        console.error('Failed to fetch workout data:', error);
+      } finally {
+        setIsInitialLoading(false);
+      }
+    }
+
+
+    function processData(summaryData: any, plansData: any) {
+      summaryData = summaryData || {};
+      plansData = plansData || [];
+
+      let lastWorkoutUpdates = {
+        streak: summaryData.streak || 0,
+        progress: summaryData.goalProgress ? Math.round(summaryData.goalProgress * 100) : 0,
+        exerciseCompleted: 0,
+        duration: '0 min',
+        caloriesBurned: '0 kcal',
+        weightLifted: '0 kg',
+        tutAccuracy: 'N/A'
+      };
+
+      let completedExercisesList: ExerciseCardData[] = [];
+      let activePlanSummary = {
+        target: 'N/A',
+        exerciseCount: 0,
+        duration: 0,
+        calories: 0
+      };
+
+      if (plansData && Array.isArray(plansData)) {
+        // Find active plan
+        const activePlan = plansData.find((p: any) => p.status === 'ACTIVE') || plansData[0];
+
+        if (activePlan) {
+          activePlanSummary = {
+            target: activePlan.goal || 'Workout',
+            exerciseCount: 0,
+            duration: 0,
+            calories: 0
+          };
+
+          // Try to find the next session or first session
+          const allSessions = activePlan.sessions || [];
+          const nextSession = allSessions.find((s: any) => !s.isCompleted) || allSessions[0];
+
+          if (nextSession) {
+            const exercises = nextSession.exercises || [];
+            activePlanSummary.exerciseCount = exercises.length;
+            activePlanSummary.duration = nextSession.durationMinutes || (exercises.length * 5); // Fallback
+            activePlanSummary.calories = nextSession.calories || (activePlanSummary.duration * 5);
+          }
+
           const completedSessions = allSessions.filter((s: any) => s.completedAt || s.isCompleted);
           const lastSession = completedSessions.length > 0
             ? completedSessions[completedSessions.length - 1]
             : null;
 
           if (lastSession) {
-            // Calculate metrics from this session
             const duration = lastSession.durationMinutes || 0;
-
-            // Calculate total weight lifted
             let totalWeight = 0;
             let exerciseCount = 0;
 
@@ -230,19 +260,17 @@ export default function WorkoutScreen({
               completedExercisesList = lastSession.exercises.map((ex: any, idx: number) => {
                 const sets = ex.sets || [];
                 const setWeight = sets.reduce((sum: number, s: any) => sum + ((s.weight || 0) * (s.reps || 0)), 0);
-                const setReps = sets.reduce((sum: number, s: any) => sum + (s.reps || 0), 0);
                 totalWeight += setWeight;
 
-                // Estimations per exercise
-                const exDuration = Math.round(duration * 60 / (exerciseCount || 1)); // split total duration
+                const exDuration = Math.round(duration * 60 / (exerciseCount || 1));
                 const exCalories = Math.round((lastSession.calories || duration * 5) / (exerciseCount || 1));
 
                 return {
                   id: ex.workoutExerciseId || `ex-${idx}`,
-                  title: ex.exercise?.name || `Exercise ${idx + 1}`, // Assuming nested exercise object
-                  day: new Date(lastSession.completedAt).toLocaleDateString('en-US', { weekday: 'long' }),
+                  title: ex.exercise?.name || `Exercise ${idx + 1}`,
+                  day: new Date(lastSession.completedAt || Date.now()).toLocaleDateString('en-US', { weekday: 'long' }),
                   duration: `${exDuration}`,
-                  exerciseCount: `${sets.length}`, // Sets count
+                  exerciseCount: `${sets.length}`,
                   tut: 'N/A',
                   calories: `${exCalories} kcal`,
                   completed: true
@@ -250,8 +278,7 @@ export default function WorkoutScreen({
               });
             }
 
-            // Estimate calories if not present (simple placeholder logic)
-            const calories = lastSession.calories || (duration * 5); // Rough estimate ~5kcal/min
+            const calories = lastSession.calories || (duration * 5);
 
             lastWorkoutUpdates = {
               ...lastWorkoutUpdates,
@@ -262,31 +289,30 @@ export default function WorkoutScreen({
             };
           }
         }
-
-        setWorkoutData(prev => ({
-          ...prev,
-          lastWorkout: {
-            ...prev.lastWorkout,
-            ...lastWorkoutUpdates
-          },
-          progressStats: {
-            ...prev.progressStats,
-            caloriesProgress: summaryData.goalProgress ? Math.round(summaryData.goalProgress * 100) : 0,
-            // Example mapping
-            caloriesTarget: 300,
-          },
-          exercisesCompleted: completedExercisesList // Update exercises list
-        }));
-
-      } catch (error) {
-        console.error('Failed to fetch workout data:', error);
       }
+
+      setWorkoutData(prev => ({
+        ...prev,
+        workoutSummary: activePlanSummary.target !== 'N/A' ? activePlanSummary : prev.workoutSummary,
+        lastWorkout: {
+          ...prev.lastWorkout,
+          ...lastWorkoutUpdates
+        },
+        progressStats: {
+          ...prev.progressStats,
+          caloriesProgress: summaryData.goalProgress ? Math.round(summaryData.goalProgress * 100) : prev.progressStats.caloriesProgress,
+          caloriesTarget: summaryData.caloriesTarget || 300,
+        },
+        exercisesCompleted: completedExercisesList.length > 0 ? completedExercisesList : prev.exercisesCompleted
+      }));
     }
-    fetchData();
+
+    loadData();
   }, []);
 
+
   useEffect(() => {
-    async function searchExercises() {
+    async function searchExercisesAsync() {
       if (!debouncedSearch.trim()) {
         setSearchResults([]);
         return;
@@ -294,25 +320,29 @@ export default function WorkoutScreen({
 
       setLoading(true);
       try {
+        // 1. Try local search first for speed/offline
+        const localResults = await searchExercises(debouncedSearch);
+        if (localResults && localResults.length > 0) {
+          setSearchResults(localResults);
+        }
+
+        // 2. Fetch from remote
         const response = await api.get('/exercises', {
           params: { search: debouncedSearch }
         });
-        // Updated response structure access
+
         if (response.data?.success && response.data?.data?.exercises) {
           setSearchResults(response.data.data.exercises);
-        } else {
-          // Fallback or empty if not found/success false
-          setSearchResults([]);
         }
       } catch (error) {
         console.error('Search failed:', error);
-        setSearchResults([]);
+        // If remote fails, localResults (if any) are already set
       } finally {
         setLoading(false);
       }
     }
 
-    searchExercises();
+    searchExercisesAsync();
   }, [debouncedSearch]);
 
 
@@ -345,8 +375,19 @@ export default function WorkoutScreen({
             placeholder="Search for exercises..."
           />
 
-          {!searchText ? (
+          {isInitialLoading && !searchText ? (
+            <View className="gap-6">
+              <Skeleton className="w-full h-24 rounded-2xl" />
+              <Skeleton className="w-full h-48 rounded-2xl" />
+              <View className="flex-row gap-4">
+                <Skeleton className="flex-1 h-40 rounded-2xl" />
+                <Skeleton className="flex-1 h-40 rounded-2xl" />
+              </View>
+              <Skeleton className="w-full h-64 rounded-2xl" />
+            </View>
+          ) : !searchText ? (
             /* Dashboard View */
+
             <>
               {/* Weekly Plans */}
               <View className="rounded-lg bg-background">
@@ -654,8 +695,18 @@ export default function WorkoutScreen({
               </Text>
 
               {loading ? (
-                <View className="py-8 items-center">
-                  <ActivityIndicator size="large" color="#0070F0" />
+                <View className="gap-4">
+                  {[1, 2, 3].map((i) => (
+                    <Card key={i} className="bg-card border-border">
+                      <CardContent className="p-4 flex-row justify-between items-center">
+                        <View className="flex-1 gap-2">
+                          <Skeleton className="w-48 h-5" />
+                          <Skeleton className="w-32 h-4" />
+                        </View>
+                        <Skeleton className="w-10 h-10 rounded-full ml-4" />
+                      </CardContent>
+                    </Card>
+                  ))}
                 </View>
               ) : searchResults.length > 0 ? (
                 <View className="gap-4">

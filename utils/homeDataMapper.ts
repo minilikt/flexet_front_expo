@@ -14,6 +14,7 @@ export const mapHomeData = (summaryData: any, userData: any, trends?: any) => {
         user: {
             name: user.name || user.email?.split('@')[0] || 'User',
             avatar: user.avatar || 'https://api.builder.io/api/v1/image/assets/TEMP/c51b93a9c1d87f5900c3ef61952d1f593099c134?width=96',
+            localAvatar: user.localAvatar,
             greeting: greeting,
         },
         todayActivity: {

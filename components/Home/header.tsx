@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { Bell, Settings } from 'lucide-react-native';
 
 interface HeaderProps {
-  user: { avatar: string; name: string; greeting: string };
+  user: { avatar: string; localAvatar?: string; name: string; greeting: string };
   onSearchPress?: () => void;
   onSettingsPress?: () => void;
 }
@@ -29,7 +29,7 @@ export default function Header({ user }: HeaderProps) {
       {/* Profile Section */}
       <View className="flex-row items-center flex-1 mr-4">
         <Image
-          source={{ uri: user.avatar }}
+          source={{ uri: user.localAvatar || user.avatar }}
           className="w-12 h-12 rounded-full border-[3px] border-primary"
         />
         <View className="ml-4 flex-1">

@@ -78,7 +78,7 @@ export const workoutService = {
     getPlans: async (): Promise<WorkoutPlanResponse> => {
         console.log('[workoutService] Fetching user plans...');
         try {
-            const response = await api.get('/workout/plans');
+            const response = await api.get('/workout/my-plans');
             console.log('[workoutService] Plans fetched successfully:', response.data);
             return response.data;
         } catch (error) {

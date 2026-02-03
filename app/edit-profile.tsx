@@ -25,6 +25,9 @@ import { useAuth } from '@/context/auth';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
+import { imageService } from '@/services/imageService';
+import { useSQLiteContext } from 'expo-sqlite';
+import { localDbService } from '@/services/localDbService';
 
 type UnitType = 'cm' | 'inch' | 'kg' | 'lbm';
 
@@ -44,11 +47,13 @@ const LEVELS = [
 
 export default function ProfileEditScreen() {
   const { user, refreshUser } = useAuth();
+  const db = useSQLiteContext();
   const { colorScheme } = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [pickingImage, setPickingImage] = useState(false);
 
   const [fields, setFields] = useState({
     fullName: '',
@@ -158,6 +163,28 @@ export default function ProfileEditScreen() {
         ? prev.workoutDays.filter((d) => d !== day)
         : [...prev.workoutDays, day],
     }));
+  };
+
+  const handlePickImage = async () => {
+    try {
+      setPickingImage(true);
+      const uri = await imageService.pickImage();
+      if (uri) {
+        const localUri = await imageService.saveImageLocally(uri);
+        if (localUri && user) {
+          // Update local DB instantly
+          const updatedUser = { ...user, localAvatar: localUri };
+          await localDbService.saveUserProfile(db, updatedUser);
+          await refreshUser();
+          Alert.alert('Success', 'Profile photo updated locally!');
+        }
+      }
+    } catch (error) {
+      console.error('Failed to pick image', error);
+      Alert.alert('Error', 'Failed to update profile photo');
+    } finally {
+      setPickingImage(false);
+    }
   };
 
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -281,14 +308,19 @@ export default function ProfileEditScreen() {
         <View className="items-center mb-8">
           <View className="relative">
             <View className="w-20 h-20 rounded-full bg-muted border-4 border-primary items-center justify-center overflow-hidden">
-              {user?.avatar ? (
-                <Image source={{ uri: user.avatar }} className="w-full h-full" />
+              {pickingImage ? (
+                <ActivityIndicator color="#0070F0" />
+              ) : user?.localAvatar || user?.avatar ? (
+                <Image source={{ uri: user.localAvatar || user.avatar }} className="w-full h-full" />
               ) : (
                 <User size={40} className="text-foreground" />
               )}
             </View>
-            <TouchableOpacity className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary items-center justify-center shadow-md">
-              <Edit2 size={14} className="text-primary-foreground" />
+            <TouchableOpacity
+              onPress={handlePickImage}
+              className="absolute -bottom-1 -right-1 w-10 h-10 rounded-full bg-primary items-center justify-center shadow-xl border-4 border-background"
+            >
+              <Edit2 size={18} className="text-primary-foreground" />
             </TouchableOpacity>
           </View>
         </View>
