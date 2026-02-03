@@ -14,6 +14,7 @@ import WeeklyActivitySection from '@/components/Home/WeeklyActivitySection';
 import GymsSection from '@/components/Home/GymSection';
 import { useAuth } from '@/context/auth';
 import { homeService } from '@/services/homeService';
+import { analyticsService } from '@/services/analyticsService';
 import { mapHomeData } from '@/utils/homeDataMapper';
 
 // Mock data as fallback
@@ -26,10 +27,10 @@ const MOCK_DATA = {
     todayActivity: {
         date: '2025 Jan 25',
         progress: 0,
-        calories: { value: 0, unit: 'kcal' },
-        activeHours: { value: 0, unit: 'hr' },
-        workouts: { value: 0, unit: '' },
-        goalProgress: { value: 0, unit: '%' },
+        calories: { value: 0, unit: 'kcal', trend: [0, 0, 0, 0, 0, 0, 0] },
+        activeHours: { value: 0, unit: 'hr', trend: [0, 0, 0, 0, 0, 0, 0] },
+        workouts: { value: 0, unit: '', trend: [0, 0, 0, 0, 0, 0, 0] },
+        goalProgress: { value: 0, unit: '%', trend: [0, 0, 0, 0, 0, 0, 0] },
     },
     streak: {
         current: 0,
@@ -64,12 +65,23 @@ export default function HomePage() {
             setIsLoading(true);
             setError(null);
 
-            const [summaryRes, profileRes] = await Promise.all([
-                homeService.getDashboardSummary(),
-                homeService.getUserProfile()
+            const [summaryData, profileRes, timeTrend, caloriesTrend, workoutTrend, progressTrend] = await Promise.all([
+                analyticsService.getSummary('Week'),
+                homeService.getUserProfile(),
+                analyticsService.getTrends('Time', 'Week').catch(() => null),
+                analyticsService.getTrends('Calories', 'Week').catch(() => null),
+                analyticsService.getTrends('Workout', 'Week').catch(() => null),
+                analyticsService.getTrends('Progress', 'Week').catch(() => null),
             ]);
 
-            const mappedData = mapHomeData(summaryRes.data, profileRes.data);
+            const trends = {
+                time: timeTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
+                calories: caloriesTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
+                workouts: workoutTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
+                progress: progressTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
+            };
+
+            const mappedData = mapHomeData(summaryData, profileRes.data, trends);
             setData(mappedData);
         } catch (err) {
             console.error('Failed to fetch home data:', err);

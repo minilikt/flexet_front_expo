@@ -1,8 +1,8 @@
 import { format } from 'date-fns';
 
-export const mapHomeData = (summaryData: any, userData: any) => {
+export const mapHomeData = (summaryData: any, userData: any, trends?: any) => {
     const user = userData?.user || {};
-    const summary = summaryData?.summary || {};
+    const summary = summaryData || {}; // summaryData usually contains the summary object directly from analyticsService
 
     // Formatted greeting based on time of day
     const hour = new Date().getHours();
@@ -20,29 +20,32 @@ export const mapHomeData = (summaryData: any, userData: any) => {
             date: format(new Date(), 'yyyy MMM dd'),
             progress: summary.progressPercent || 0,
             calories: {
-                value: 0, // Placeholder if not in backend yet
+                value: summary.caloriesBurned || 0,
                 unit: 'kcal',
+                trend: trends?.calories || [0, 0, 0, 0, 0, 0, 0],
             },
             activeHours: {
-                value: 0, // Placeholder
+                value: summary.totalDuration || 0,
                 unit: 'hr',
+                trend: trends?.time || [0, 0, 0, 0, 0, 0, 0],
             },
             workouts: {
-                value: summary.completedToday || 0, // Need to ensure backend sends this or calculate
+                value: summary.totalWorkouts || 0,
                 unit: '',
+                trend: trends?.workouts || [0, 0, 0, 0, 0, 0, 0],
             },
             goalProgress: {
                 value: summary.progressPercent || 0,
                 unit: '%',
+                trend: trends?.progress || [0, 0, 0, 0, 0, 0, 0],
             },
         },
         streak: {
             current: summary.currentStreak || 0,
             target: 10,
             remaining: summary.remainingCount || 0,
-            weeklyProgress: [] as any[], // Can build from session history if needed
+            weeklyProgress: [] as any[],
         },
-        // We can keep these mock for now if backend doesn't provide them yet
         actionCards: [
             {
                 id: '1',
@@ -64,6 +67,6 @@ export const mapHomeData = (summaryData: any, userData: any) => {
             days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
             activeStates: [false, false, false, false, false, false, false],
         },
-        gyms: [], // To be fetched separately or integrated later
+        gyms: [],
     };
 };

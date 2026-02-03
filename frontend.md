@@ -116,6 +116,35 @@ Retrieves all workout plans for the user.
   { "plans": [ { "id": "...", "status": "ACTIVE", "sessions": [...] } ] }
   ```
 
+### GET `/active-session`
+Retrieves the current incomplete session for the active plan.
+- **Response (200)**:
+  ```json
+  {
+    "status": "success",
+    "message": "Active session fetched successfully",
+    "data": {
+      "session": {
+        "id": "uuid",
+        "dayLabel": "Monday",
+        "focus": "Upper Body",
+        "weekNumber": 1,
+        "dayNumber": 1,
+        "isCompleted": false,
+        "exercises": [
+          {
+            "id": "uuid",
+            "exercise": { "name": "Bench Press", "gifUrl": "..." },
+            "sets": 3,
+            "reps": "8-12",
+            "restMin": 60
+          }
+        ]
+      }
+    }
+  }
+  ```
+
 ### GET `/trends`
 Aggregated performance and fatigue data for charts.
 - **Response (200)**:
@@ -235,5 +264,5 @@ Log current weight/fat percentage.
 Use these exact strings in requests:
 - **Goals**: `STRENGTH`, `HYPERTROPHY`, `ENDURANCE`, `MAINTENANCE`, `WEIGHT_LOSS`
 - **Level**: `BEGINNER`, `INTERMEDIATE`, `ADVANCED`
-- **Feedback**: `LIKE`, `DISLIKE`, `AVOID`
+- **Feedback**: `NEUTRAL`, `LIKE`, `DISLIKE`, `AVOID`
 - **Progression**: `LINEAR`, `DOUBLE_PROGRESSION`, `WAVE`

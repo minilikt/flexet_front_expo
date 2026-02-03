@@ -1,16 +1,14 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   ScrollView,
   TouchableOpacity,
-  Image,
-  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { cn, formatTime } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { Text } from '@/components/ui/text';
 import { useDevice } from '@/hooks/useDevice';
-import { useTimer } from '@/hooks/useTimer';
+
 import ExerciseOptionsMenu from './menuOptions';
 import ExerciseHeader from './ExerciseHeader';
 import ExerciseProgress from './ExerciseProgress';
@@ -87,8 +85,7 @@ export default function ExerciseScreen({
   onExerciseRename,
 }: ExerciseScreenProps) {
   const { isTablet } = useDevice();
-  const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
-  const { time: restTime, setTime: setRestTime, adjust: adjustRestTime } = useTimer(60, false);
+
 
   const allSetsCompleted = useMemo(() =>
     session.currentExercise.sets.every(set => set.isCompleted),
@@ -102,20 +99,27 @@ export default function ExerciseScreen({
 
   const firstIncompleteSetId = firstIncompleteSet?.id || session.currentExercise.sets.length + 1;
   const hasNextExercise = session.upcomingExercises.length > 0;
+  /* [DEBUG] ExerciseScreen Render */
+  console.log('[DEBUG] ExerciseScreen rendering. Session:', session.id, 'Title:', session.title);
 
   const handleSetComplete = useCallback((setId: number) => {
+    console.log('[DEBUG] ExerciseScreen: handleSetComplete called for setId:', setId);
     if (setId === firstIncompleteSetId) {
+      console.log('[DEBUG] ExerciseScreen: Set is the first incomplete set. Triggering onSetComplete.');
       onSetComplete?.(setId);
-      setSelectedSetId(setId);
-      setRestTime(60);
+    } else {
+      console.log('[DEBUG] ExerciseScreen: Clicked set', setId, 'but first incomplete is', firstIncompleteSetId);
     }
-  }, [firstIncompleteSetId, onSetComplete, setRestTime]);
+  }, [firstIncompleteSetId, onSetComplete]);
 
   const handleContinue = useCallback(() => {
+    console.log('[DEBUG] ExerciseScreen: handleContinue called. HasNext:', hasNextExercise);
     if (hasNextExercise) {
       const nextExerciseId = session.upcomingExercises[0].id;
+      console.log('[DEBUG] ExerciseScreen: Selecting next exercise:', nextExerciseId);
       onExerciseSelect?.(nextExerciseId);
     } else {
+      console.log('[DEBUG] ExerciseScreen: Identifying as finish.');
       onFinish?.();
     }
   }, [hasNextExercise, session.upcomingExercises, onExerciseSelect, onFinish]);
@@ -219,13 +223,11 @@ export default function ExerciseScreen({
       {(session.restTimer.isActive) && (
         <View className="absolute bottom-0 left-0 right-0">
           <RestTimer
-            currentTime={formatTime(restTime)}
+            currentTime={session.restTimer.currentTime}
             isActive={true}
-            onTimerAdjust={adjustRestTime}
+            onTimerAdjust={(adj) => onTimerAdjust?.(adj)}
             onSkip={() => {
               onSkipRest?.();
-              setSelectedSetId(null);
-              setRestTime(0);
             }}
             isTablet={isTablet}
           />

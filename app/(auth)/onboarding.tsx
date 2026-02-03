@@ -86,23 +86,32 @@ export default function OnboardingScreen() {
 
     const nextStep = React.useCallback(async () => {
         console.log('[DEBUG] nextStep called - current:', currentStep, 'Data:', data);
+
+        // Helper to map UI values to Backend Enums
+        const getMappedGoal = (g: string) => {
+            if (g === 'lose-weight') return 'WEIGHT_LOSS';
+            if (g === 'keep-fit') return 'MAINTENANCE';
+            if (g === 'get-stronger') return 'STRENGTH';
+            if (g === 'gain-muscle') return 'HYPERTROPHY';
+            return 'MAINTENANCE';
+        };
+
+        const getMappedLevel = (l: string) => {
+            if (l === 'introductory') return 'BEGINNER';
+            if (l === 'medium') return 'INTERMEDIATE';
+            return l.toUpperCase() || 'BEGINNER';
+        };
+
         if (currentStep === 11) {
-            // Start loading before final step
+            // Summary transition
             setLoading(true);
             setLoadingProgress(0);
 
-            // Simulate loading progress
+            // Simulate loading progress for profile update
             const interval = setInterval(() => {
-                setLoadingProgress((prev) => {
-                    if (prev >= 78) {
-                        clearInterval(interval);
-                        return 78;
-                    }
-                    return prev + 2;
-                });
+                setLoadingProgress((prev) => (prev < 30 ? prev + 5 : prev));
             }, 50);
 
-            // Prepare payload
             const payload = {
                 name: data.preferredName,
                 age: data.age,
@@ -110,23 +119,15 @@ export default function OnboardingScreen() {
                 height: data.heightUnit === 'feet' ? data.height * 30.48 : data.height,
                 weight: data.weightUnit === 'lb' ? data.weight * 0.453592 : data.weight,
                 goalWeight: data.weightUnit === 'lb' ? data.goalWeight * 0.453592 : data.goalWeight,
-                goal: data.goal.replace('-', '_').toUpperCase(),
-                trainingLevel: data.trainingLevel.toUpperCase(),
+                goal: getMappedGoal(data.goal),
+                trainingLevel: getMappedLevel(data.trainingLevel),
                 workoutDays: data.workoutDays,
                 sleepHours: data.sleepHours,
                 waterIntake: data.waterIntake
             };
 
             try {
-                if (payload.trainingLevel === 'INTRODUCTORY') payload.trainingLevel = 'BEGINNER';
-                if (payload.trainingLevel === 'MEDIUM') payload.trainingLevel = 'INTERMEDIATE';
-
-                if (payload.goal === 'KEEP_FIT') payload.goal = 'MAINTENANCE';
-                if (payload.goal === 'GET_STRONGER') payload.goal = 'STRENGTH';
-                if (payload.goal === 'GAIN_MUSCLE') payload.goal = 'HYPERTROPHY';
-
-                const response = await api.put('/users/profile', payload);
-                console.log('Profile updated:', response.data);
+                await api.put('/users/profile', payload);
             } catch (error) {
                 console.error('Failed to update profile:', error);
             } finally {
@@ -135,9 +136,57 @@ export default function OnboardingScreen() {
                 setCurrentStep(12);
             }
         } else if (currentStep === 12) {
+            // TRIGGER REAL GENERATION HERE
+            setLoading(true);
+            setLoadingProgress(0);
+
+            // Payload for /workout/generate
+            const generationPayload = {
+                goal: getMappedGoal(data.goal),
+                days_per_week: data.workoutDays.filter(d => d !== "I'm not sure").length || 3,
+                weeks: 4,
+                available_equipment: data.preferences === 'home-workouts' ? ["Dumbbells"] : ["Weights", "Bench", "Dumbbells"],
+                progressionModel: "LINEAR"
+            };
+
+            // Animate progress to 100% slowly to show the user the "work" being done
+            const progressInterval = setInterval(() => {
+                setLoadingProgress((prev) => {
+                    if (prev >= 98) {
+                        clearInterval(progressInterval);
+                        return 98;
+                    }
+                    // Slower as it gets near the end
+                    const increment = prev > 80 ? 1 : 2;
+                    return prev + increment;
+                });
+            }, 80);
+
+            try {
+                console.log('[DEBUG] Generating workout with payload:', generationPayload);
+                await api.post('/workout/generate', generationPayload);
+
+                // Final jump to 100 after API success
+                clearInterval(progressInterval);
+                setLoadingProgress(100);
+
+                // Small delay to let user see 100%
+                setTimeout(() => {
+                    setLoading(false);
+                    setCurrentStep(13);
+                }, 800);
+
+            } catch (error) {
+                console.error('Failed to generate workout:', error);
+                // Even on error, we might want to let them through to see something, 
+                // but let's just stop loading for now.
+                setLoading(false);
+                setCurrentStep(13);
+            }
+        } else if (currentStep === 13) {
             // Final step - log data
-            console.log('Onboarding Data:', data);
-            setCurrentStep(13);
+            console.log('Onboarding Finished');
+            setCurrentStep(14);
         } else if (currentStep < TOTAL_STEPS) {
             setCurrentStep((prev) => prev + 1);
         }

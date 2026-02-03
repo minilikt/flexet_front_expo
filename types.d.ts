@@ -10,7 +10,7 @@ export interface ExerciseSet {
 export interface ExerciseData {
   id: string;
   name: string;
-  image: string;
+  image: string | any;
   sets: ExerciseSet[];
   totalSets: number;
   completedSets: number;
@@ -20,7 +20,7 @@ export interface ExerciseData {
 export interface UpcomingExercise {
   id: string;
   name: string;
-  image: string;
+  image: string | any;
   totalSets: number;
   completedSets: number;
 }
@@ -35,7 +35,7 @@ export interface WorkoutSession {
   restTimer: {
     currentTime: string;
     isActive: boolean;
-}
+  }
 }
 
 // Component Props Interface
@@ -64,7 +64,7 @@ export interface WorkoutSet {
 export interface Exercise {
   id: string;
   name: string;
-  image: string;
+  image: string | any;
   totalSets: number;
   completedSets: number;
   sets?: Set[]; // optional for upcoming exercises

@@ -25,7 +25,7 @@ const ExerciseImage: React.FC<ExerciseImageProps> = React.memo(({ uri, isTablet 
         style={{ width: size, height: size }}
       >
         <Image
-          source={{ uri }}
+          source={typeof uri === 'string' ? { uri } : uri}
           className="w-full h-full"
           resizeMode="cover"
         />

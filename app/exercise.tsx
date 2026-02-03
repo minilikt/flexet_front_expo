@@ -6,7 +6,6 @@ import { formatTime } from '@/lib/utils';
 import { WorkoutSession } from '@/types';
 import ExerciseScreen from '@/components/excercise/ExerciseScreen';
 import { useAuth } from '@/context/auth';
-import api from '@/lib/api';
 
 function getToday() {
   return new Date().toISOString().slice(0, 10);
