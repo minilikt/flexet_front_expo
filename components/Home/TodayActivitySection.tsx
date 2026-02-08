@@ -17,7 +17,7 @@ interface TodayActivityProps {
 
 export default function TodayActivitySection({ data }: TodayActivityProps) {
   return (
-    <View className="bg-muted rounded-3xl p-6 gap-2 border border-border/40 shadow-sm">
+    <View className="bg-background rounded-3xl p-6 gap-2 border border-primary/20 shadow-primary/40 shadow-2xl">
       {/* Header */}
       <View className="flex-row justify-between items-center mb-6">
         <View>

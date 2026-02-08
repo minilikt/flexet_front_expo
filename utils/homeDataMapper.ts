@@ -10,6 +10,17 @@ export const mapHomeData = (summaryData: any, userData: any, trends?: any) => {
     if (hour >= 12 && hour < 17) greeting = 'Good afternoon.';
     else if (hour >= 17 || hour < 5) greeting = 'Good evening.';
 
+    // Calculate weekly progress states (M-S)
+    const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const workoutDays = user.workoutDays || [];
+    const workoutCounts = trends?.workouts || [0, 0, 0, 0, 0, 0, 0];
+
+    const weeklyProgress = dayNames.map((name, index) => {
+        if (workoutCounts[index] > 0) return 'active';
+        if (workoutDays.includes(name)) return 'scheduled';
+        return 'none';
+    });
+
     return {
         user: {
             name: user.name || user.email?.split('@')[0] || 'User',
@@ -43,9 +54,9 @@ export const mapHomeData = (summaryData: any, userData: any, trends?: any) => {
         },
         streak: {
             current: summary.currentStreak || 0,
-            target: 10,
+            target: summary.totalSessions || 10,
             remaining: summary.remainingCount || 0,
-            weeklyProgress: [] as any[],
+            weeklyProgress,
         },
         actionCards: [
             {
@@ -66,7 +77,7 @@ export const mapHomeData = (summaryData: any, userData: any, trends?: any) => {
         ],
         weeklyActivity: {
             days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
-            activeStates: [false, false, false, false, false, false, false],
+            activityStates: weeklyProgress,
         },
         gyms: [],
     };

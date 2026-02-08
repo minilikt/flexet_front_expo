@@ -5,7 +5,7 @@ import WeeklyDayItem from './WeeklyDayItem';
 interface WeeklyActivitySectionProps {
   data: {
     days: string[];
-    activeStates: boolean[];
+    activityStates: ('active' | 'scheduled' | 'none')[];
   };
 }
 
@@ -18,7 +18,7 @@ export default function WeeklyActivitySection({ data }: WeeklyActivitySectionPro
 
       <View className="flex-row justify-between">
         {data.days.map((day, index) => (
-          <WeeklyDayItem key={index} day={day} isActive={data.activeStates[index]} />
+          <WeeklyDayItem key={index} day={day} state={data.activityStates[index]} />
         ))}
       </View>
     </View>

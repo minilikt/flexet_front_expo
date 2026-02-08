@@ -29,6 +29,7 @@ import {
 import { useColorScheme } from 'nativewind';
 import { useAuth } from '@/context/auth';
 import { Text } from '@/components/ui/text';
+import { LogoVersion } from '@/components/icons';
 
 export default function SettingsScreen() {
   const { width: screenWidth } = useWindowDimensions();
@@ -232,9 +233,12 @@ export default function SettingsScreen() {
         className="rounded-t-3xl p-8 items-center bg-muted/30"
       >
         <View className="items-center mb-4">
-          <Text className="text-2xl font-bold mb-1 text-primary">F</Text>
-          <Text className="text-sm font-bold text-foreground">FlexET</Text>
+          <LogoVersion />
           <Text className="text-xs text-muted-foreground">v 1.0.0</Text>
+          <View className="flex-row items-center">
+            <Text className="text-xs text-muted-foreground font-bold">Powered by </Text>
+            <Text className="text-xs text-primary font-bold">Zendro</Text>
+          </View>
         </View>
         <Text className="text-xs text-center text-muted-foreground">
           (R) All Rights Reserved. 2025

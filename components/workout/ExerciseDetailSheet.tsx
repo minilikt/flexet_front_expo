@@ -66,7 +66,6 @@ export function ExerciseDetailSheet({
     return (
         <Modal
             visible={isVisible}
-            transparent
             animationType="none"
             onRequestClose={onClose}
             statusBarTranslucent

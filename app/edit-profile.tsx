@@ -26,8 +26,10 @@ import api from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { imageService } from '@/services/imageService';
+import { images } from '@/constants/images';
 import { useSQLiteContext } from 'expo-sqlite';
 import { localDbService } from '@/services/localDbService';
+import { ImageCropper } from '@/components/ImageCropper';
 
 type UnitType = 'cm' | 'inch' | 'kg' | 'lbm';
 
@@ -72,7 +74,11 @@ export default function ProfileEditScreen() {
     preference: 'Gym',
     workoutDays: [] as string[],
     gender: 'Male',
+    avatar: '',
   });
+
+  const [cropperVisible, setCropperVisible] = useState(false);
+  const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
 
   useEffect(() => {
     fetchProfile();
@@ -102,6 +108,7 @@ export default function ProfileEditScreen() {
           preference: data.activityLevel || 'Gym', // Mapping activityLevel to preference
           workoutDays: data.workoutDays || [],
           gender: data.gender || 'Male',
+          avatar: data.avatar || '',
         });
       }
     } catch (error: any) {
@@ -118,12 +125,21 @@ export default function ProfileEditScreen() {
           gender: user.gender || 'Male',
           goal: (user.goal as any) || 'STRENGTH',
           trainingLevel: (user.trainingLevel as any) || 'BEGINNER',
+          avatar: user.avatar || '',
         }));
       }
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (fields.gender === 'Male' && (fields.avatar === 'default_female' || !fields.avatar)) {
+      setFields(f => ({ ...f, avatar: 'default_male' }));
+    } else if (fields.gender === 'Female' && (fields.avatar === 'default_male' || !fields.avatar)) {
+      setFields(f => ({ ...f, avatar: 'default_female' }));
+    }
+  }, [fields.gender]);
 
   const handleSave = async () => {
     if (saving) return;
@@ -140,6 +156,7 @@ export default function ProfileEditScreen() {
         trainingLevel: fields.trainingLevel,
         activityLevel: fields.preference,
         workoutDays: fields.workoutDays,
+        avatar: fields.avatar,
         // These fields are in controller but maybe not required/supported yet
         // goalWeight, equipment, sleepHours, waterIntake
       };
@@ -153,6 +170,20 @@ export default function ProfileEditScreen() {
       Alert.alert('Error', error.response?.data?.message || 'Failed to update profile');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSelectAvatar = async (key: string) => {
+    try {
+      setFields((f) => ({ ...f, avatar: key }));
+      if (user) {
+        // Update local DB instantly
+        const updatedUser = { ...user, avatar: key, localAvatar: undefined };
+        await localDbService.saveUserProfile(db, updatedUser);
+        await refreshUser();
+      }
+    } catch (error) {
+      console.error('Failed to select avatar', error);
     }
   };
 
@@ -170,20 +201,36 @@ export default function ProfileEditScreen() {
       setPickingImage(true);
       const uri = await imageService.pickImage();
       if (uri) {
-        const localUri = await imageService.saveImageLocally(uri);
-        if (localUri && user) {
-          // Update local DB instantly
-          const updatedUser = { ...user, localAvatar: localUri };
-          await localDbService.saveUserProfile(db, updatedUser);
-          await refreshUser();
-          Alert.alert('Success', 'Profile photo updated locally!');
-        }
+        setPendingImageUri(uri);
+        setCropperVisible(true);
       }
     } catch (error) {
       console.error('Failed to pick image', error);
-      Alert.alert('Error', 'Failed to update profile photo');
+      Alert.alert('Error', 'Failed to select image');
     } finally {
       setPickingImage(false);
+    }
+  };
+
+  const handleCropComplete = async (croppedUri: string) => {
+    try {
+      setCropperVisible(false);
+      setPickingImage(true);
+      const localUri = await imageService.saveImageLocally(croppedUri);
+      if (localUri && user) {
+        // Update state and local DB instantly
+        setFields((f) => ({ ...f, avatar: '' }));
+        const updatedUser = { ...user, localAvatar: localUri, avatar: '' };
+        await localDbService.saveUserProfile(db, updatedUser);
+        await refreshUser();
+        Alert.alert('Success', 'Profile photo updated!');
+      }
+    } catch (error) {
+      console.error('Failed to save cropped image', error);
+      Alert.alert('Error', 'Failed to save cropped photo');
+    } finally {
+      setPickingImage(false);
+      setPendingImageUri(null);
     }
   };
 
@@ -304,16 +351,22 @@ export default function ProfileEditScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Profile Picture */}
+        {/* Profile Picture & Selector */}
         <View className="items-center mb-8">
-          <View className="relative">
-            <View className="w-20 h-20 rounded-full bg-muted border-4 border-primary items-center justify-center overflow-hidden">
+          <View className="relative mb-6">
+            <View className="w-24 h-24 rounded-full bg-muted border-4 border-primary items-center justify-center overflow-hidden">
               {pickingImage ? (
                 <ActivityIndicator color="#0070F0" />
+              ) : fields.avatar && images[fields.avatar as keyof typeof images] ? (
+                <Image
+                  source={images[fields.avatar as keyof typeof images]}
+                  style={{ width: '80%', height: '80%' }}
+                  resizeMode="contain"
+                />
               ) : user?.localAvatar || user?.avatar ? (
                 <Image source={{ uri: user.localAvatar || user.avatar }} className="w-full h-full" />
               ) : (
-                <User size={40} className="text-foreground" />
+                <User size={48} className="text-foreground" />
               )}
             </View>
             <TouchableOpacity
@@ -323,6 +376,38 @@ export default function ProfileEditScreen() {
               <Edit2 size={18} className="text-primary-foreground" />
             </TouchableOpacity>
           </View>
+
+          {/* Avatar Selector */}
+          <Text className="text-foreground font-bold mb-4">Choose Avatar</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 12, paddingHorizontal: 4 }}
+          >
+            {Object.entries(images)
+              .filter(([key]) => {
+                if (fields.gender === 'Male') return key.startsWith('m') || key === 'default_male';
+                if (fields.gender === 'Female') return key.startsWith('f') || key === 'default_female';
+                return true;
+              })
+              .map(([key, avatarImg]) => (
+                <TouchableOpacity
+                  key={key}
+                  onPress={() => handleSelectAvatar(key)}
+                  className={cn(
+                    "w-16 h-16 rounded-full items-center justify-center border-2 border-transparent bg-zinc-900/40",
+                    fields.avatar === key && "border-primary bg-primary/10"
+                  )}
+                >
+                  <Image
+                    source={avatarImg}
+                    style={{ width: '70%', height: '70%' }}
+                    resizeMode="contain"
+                  />
+                </TouchableOpacity>
+              ))
+            }
+          </ScrollView>
         </View>
 
         {/* Form Fields */}
@@ -494,6 +579,16 @@ export default function ProfileEditScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <ImageCropper
+        isVisible={cropperVisible}
+        imageUri={pendingImageUri}
+        onCancel={() => {
+          setCropperVisible(false);
+          setPendingImageUri(null);
+        }}
+        onCropComplete={handleCropComplete}
+      />
     </View>
   );
 }

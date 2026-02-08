@@ -1,3 +1,5 @@
+import 'react-native-gesture-handler';
+import React from 'react';
 import '@/global.css';
 
 import { NAV_THEME } from '@/lib/theme';
@@ -17,7 +19,11 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { DATABASE_NAME, migrateDbIfNeeded } from '@/services/localDbService';
 
 export default function RootLayout() {
-  const { colorScheme } = useColorScheme();
+  const { colorScheme, setColorScheme } = useColorScheme();
+
+  React.useEffect(() => {
+    setColorScheme('dark');
+  }, []);
 
   return (
     <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded}>

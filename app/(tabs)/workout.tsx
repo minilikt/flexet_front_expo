@@ -19,9 +19,14 @@ import { Search } from '@/components/search';
 import api from '@/lib/api';
 import { useDebounce } from '@/hooks/useDebounce';
 import { Card, CardContent } from '@/components/ui/card';
-import { ExerciseDetailSheet } from '@/components/workout/ExerciseDetailSheet';
+import { ExerciseDetailSheetV2 } from '@/components/workout/ExerciseDetailSheetV2';
 import { useLocalData } from '@/hooks/useLocalData';
 import { Skeleton } from '@/components/ui/skeleton';
+import WeeklyActivitySection from '@/components/Home/WeeklyActivitySection';
+import { analyticsService } from '@/services/analyticsService';
+import { GradientText } from '@/components/ui/GradientText';
+import { useColorScheme } from 'nativewind';
+import LastWorkoutCard from '@/components/workout/LastWorkoutCard';
 
 
 export interface WorkoutData {
@@ -50,6 +55,10 @@ export interface WorkoutData {
     weightRemaining: number;
   };
   exercisesCompleted: ExerciseCardData[];
+  weeklyActivity: {
+    days: string[];
+    activityStates: ('active' | 'scheduled' | 'none')[];
+  };
   categories: CategoryData[];
 }
 
@@ -85,48 +94,41 @@ export interface WorkoutScreenProps {
 const defaultWorkoutData: WorkoutData = {
   weeklyPlan: [
     { day: 'M', isActive: true },
-    { day: 'T', isActive: false },
-    { day: 'W', isActive: false },
     { day: 'T', isActive: true },
-    { day: 'F', isActive: false },
-    { day: 'S', isActive: false },
+    { day: 'W', isActive: true },
+    { day: 'T', isActive: true },
+    { day: 'F', isActive: true },
+    { day: 'S', isActive: true },
     { day: 'S', isActive: true },
   ],
   workoutSummary: {
     target: 'Back, Chest, Shoulder',
-    exerciseCount: 8,
-    duration: 42,
-    calories: 524,
+    exerciseCount: 0,
+    duration: 0,
+    calories: 0,
   },
   lastWorkout: {
-    streak: 10,
-    progress: 70,
-    exerciseCompleted: 6,
-    duration: '45 minutes',
-    caloriesBurned: '356 kcal',
-    weightLifted: '1000 lbs',
-    tutAccuracy: '68%',
+    streak: 0,
+    progress: 0,
+    exerciseCompleted: 0,
+    duration: '0 minutes',
+    caloriesBurned: '0 kcal',
+    weightLifted: '0 lbs',
+    tutAccuracy: '0%',
   },
   progressStats: {
-    caloriesProgress: 72,
-    caloriesTarget: 300,
-    timeMinutes: 22,
-    timeHours: 15,
-    weightLifted: 1800,
-    weightRemaining: 700,
+    caloriesProgress: 0,
+    caloriesTarget: 0,
+    timeMinutes: 0,
+    timeHours: 0,
+    weightLifted: 0,
+    weightRemaining: 0,
   },
-  exercisesCompleted: [
-    {
-      id: '1',
-      title: 'Push ups',
-      day: 'Monday',
-      duration: '115',
-      exerciseCount: '5',
-      tut: '70%',
-      calories: '65 kcal',
-      completed: true,
-    },
-  ],
+  exercisesCompleted: [],
+  weeklyActivity: {
+    days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+    activityStates: ['none', 'none', 'none', 'none', 'none', 'none', 'none'],
+  },
   categories: [
     { id: 'barbell', label: 'Barbell', icon: <BarbellIcon />, isActive: true },
     { id: 'dumbbell', label: 'Dumbbell', icon: <DumbbellIcon />, isActive: false },
@@ -139,6 +141,8 @@ export default function WorkoutScreen({
   data = defaultWorkoutData,
   onDaySelect,
 }: WorkoutScreenProps) {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { getProfile, getPlans, getAnalytics, sync, searchExercises } = useLocalData();
   const [searchText, setSearchText] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -151,7 +155,7 @@ export default function WorkoutScreen({
 
   const [workoutData, setWorkoutData] = useState<WorkoutData>(defaultWorkoutData);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const [selectedExercise, setSelectedExercise] = useState<ExerciseCardData | null>(null);
+  const [selectedExercise, setSelectedExercise] = useState<any>(null);
   const [isDetailSheetVisible, setIsDetailSheetVisible] = useState(false);
 
   // Responsive padding and spacing
@@ -165,31 +169,34 @@ export default function WorkoutScreen({
   useEffect(() => {
     async function loadData() {
       try {
-        const [localSummary, localPlans] = await Promise.all([
+        const [localSummary, localPlans, localProfile, localTrends] = await Promise.all([
           getAnalytics('summary_Week'),
-          getPlans()
+          getPlans(),
+          getProfile(),
+          analyticsService.getTrends('Workout', 'Week').catch(() => null)
         ]);
 
         // Prioritize local data if anything is found
         if (localSummary || (localPlans && localPlans.length > 0)) {
           console.log('[WorkoutScreen] Loading from local cache');
-          processData(localSummary || {}, localPlans || []);
+          processData(localSummary || {}, localPlans || [], localProfile, localTrends);
           setIsInitialLoading(false);
         }
-
 
         // 2. Background Sync
         await sync();
 
         // 3. Refresh with Latest
-        const [remoteSummary, remotePlans] = await Promise.all([
+        const [remoteSummary, remotePlans, remoteProfile, remoteTrends] = await Promise.all([
           getAnalytics('summary_Week'),
-          getPlans()
+          getPlans(),
+          getProfile(),
+          analyticsService.getTrends('Workout', 'Week').catch(() => null)
         ]);
 
         if (remoteSummary || remotePlans) {
           console.log('[WorkoutScreen] refreshing with latest sync data');
-          processData(remoteSummary || localSummary || {}, remotePlans || localPlans || []);
+          processData(remoteSummary || localSummary || {}, remotePlans || localPlans || [], remoteProfile || localProfile, remoteTrends || localTrends);
         }
       } catch (error) {
         console.error('Failed to fetch workout data:', error);
@@ -199,9 +206,21 @@ export default function WorkoutScreen({
     }
 
 
-    function processData(summaryData: any, plansData: any) {
+    function processData(summaryData: any, plansData: any, userData: any, trendsData: any) {
       summaryData = summaryData || {};
       plansData = plansData || [];
+      const user = userData || {};
+
+      // Calculate weekly progress states (M-S)
+      const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+      const workoutDays = user.workoutDays || [];
+      const workoutCounts = trendsData?.datasets?.[0]?.data || [0, 0, 0, 0, 0, 0, 0];
+
+      const weeklyProgress = dayNames.map((name, index) => {
+        if (workoutCounts[index] > 0) return 'active' as const;
+        if (workoutDays.includes(name)) return 'scheduled' as const;
+        return 'none' as const;
+      });
 
       let lastWorkoutUpdates = {
         streak: summaryData.streak || 0,
@@ -303,7 +322,11 @@ export default function WorkoutScreen({
           caloriesProgress: summaryData.goalProgress ? Math.round(summaryData.goalProgress * 100) : prev.progressStats.caloriesProgress,
           caloriesTarget: summaryData.caloriesTarget || 300,
         },
-        exercisesCompleted: completedExercisesList.length > 0 ? completedExercisesList : prev.exercisesCompleted
+        exercisesCompleted: completedExercisesList.length > 0 ? completedExercisesList : prev.exercisesCompleted,
+        weeklyActivity: {
+          days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+          activityStates: weeklyProgress,
+        }
       }));
     }
 
@@ -360,15 +383,17 @@ export default function WorkoutScreen({
         <View className="flex-1" style={{ gap: sectionGap }}>
           {/* Header */}
           <View className="items-center pt-4">
-            <Text
-              className="font-bold text-center text-foreground"
+            <GradientText
+              className="font-bold text-center"
               style={{ fontSize: titleSize }}
+              colors={isDark ? ['#60A5FA', '#34D399'] : ['#2563EB', '#059669']}
             >
               Workout
-            </Text>
+            </GradientText>
           </View>
 
           {/* Search Bar */}
+
           <Search
             value={searchText}
             onChangeText={setSearchText}
@@ -390,27 +415,8 @@ export default function WorkoutScreen({
 
             <>
               {/* Weekly Plans */}
-              <View className="rounded-lg bg-background">
-                <Text
-                  className="text-center text-primary font-semibold mb-4"
-                  style={{ fontSize: subtitleSize }}
-                >
-                  This Weekly Plans
-                </Text>
+              <WeeklyActivitySection data={workoutData.weeklyActivity} />
 
-                <View className="gap-4">
-                  <View className="flex-row items-center justify-between">
-                    {workoutData.weeklyPlan.map((day, index) => (
-                      <DayButton
-                        key={`${day.day}-${index}`}
-                        day={day.day}
-                        isActive={day.isActive}
-                        onPress={() => onDaySelect?.(day.day)}
-                      />
-                    ))}
-                  </View>
-                </View>
-              </View>
 
               {/* Workout Summary Card */}
               <View
@@ -539,79 +545,15 @@ export default function WorkoutScreen({
               </View>
 
               {/* Last Workout Complete */}
-              <View
-                className="rounded-2xl bg-background shadow-lg shadow-blue-500/50 elevation-10"
-                style={{ padding: cardPadding }}
-              >
-                <View className="items-center gap-4 mb-6">
-                  <Text
-                    className="font-semibold text-center text-foreground"
-                    style={{ fontSize: isTablet ? 24 : 20 }}
-                  >
-                    Last Workout Complete
-                  </Text>
-                  <Text
-                    className="text-primary text-center"
-                    style={{ fontSize: 16 }}
-                  >
-                    Streak: {workoutData.lastWorkout.streak} days
-                  </Text>
-                </View>
-
-                <View className="gap-1 mb-6">
-                  <View className="flex-row justify-between items-center">
-                    <Text className="text-muted-foreground text-[14px]">Overall progress:</Text>
-                    <Text className="text-[14px] text-foreground">{workoutData.lastWorkout.progress}%</Text>
-                  </View>
-
-                  <View className="mt-2">
-                    <Progress
-                      value={workoutData.lastWorkout.progress}
-                      className="h-[10px] bg-muted"
-                      indicatorClassName="bg-primary"
-                    />
-                  </View>
-                </View>
-
-                <View className="gap-2 mb-6">
-                  <View className="flex-row justify-between items-center">
-                    <Text className="text-muted-foreground text-[14px]">Exercise Completed:</Text>
-                    <Text className="text-[14px] font-medium text-foreground">{workoutData.lastWorkout.exerciseCompleted}</Text>
-                  </View>
-
-                  <View className="flex-row justify-between items-center">
-                    <Text className="text-muted-foreground text-[14px]">Duration:</Text>
-                    <Text className="text-[14px] font-medium text-foreground">{workoutData.lastWorkout.duration}</Text>
-                  </View>
-
-                  <View className="flex-row justify-between items-center">
-                    <Text className="text-muted-foreground text-[14px]">Calories burned:</Text>
-                    <Text className="text-[14px] font-medium text-foreground">{workoutData.lastWorkout.caloriesBurned}</Text>
-                  </View>
-
-                  <View className="flex-row justify-between items-center">
-                    <Text className="text-muted-foreground text-[14px]">Weight lifted:</Text>
-                    <Text className="text-[14px] font-medium text-foreground">{workoutData.lastWorkout.weightLifted}</Text>
-                  </View>
-
-                  <View className="flex-row justify-between items-center">
-                    <Text className="text-muted-foreground text-[14px]">TUT accuracy</Text>
-                    <Text className="text-[14px] font-medium text-foreground">{workoutData.lastWorkout.tutAccuracy}</Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity
-                  onPress={() => { console.log('See full summary pressed'); }}
-                  className="h-[46px] rounded-[39px] bg-primary items-center justify-center"
-                >
-                  <Text className="text-primary-foreground text-[17px] font-bold uppercase tracking-wide">
-                    See full summary
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              <LastWorkoutCard
+                title="Last Workout Complete"
+                workoutData={workoutData}
+                cardPadding={cardPadding}
+                isTablet={isTablet}
+              />
 
               {/* Exercises Completed */}
-              <View className="gap-6">
+              {/* <View className="gap-6">
                 <View className="flex-row justify-between items-center">
                   <Text
                     className="font-semibold text-foreground"
@@ -652,7 +594,6 @@ export default function WorkoutScreen({
                   )}
                 </View>
 
-                {/* Summary Stats */}
                 <View className="mt-2 p-4 rounded-lg bg-card border border-border">
                   <Text className=" font-semibold text-[16px] mb-3 text-foreground">Session Summary</Text>
 
@@ -680,12 +621,12 @@ export default function WorkoutScreen({
                         {Math.round(workoutData.exercisesCompleted.reduce((acc, ex) => {
                           const tut = parseInt(ex.tut.replace('%', ''));
                           return acc + (isNaN(tut) ? 0 : tut);
-                        }, 0) / workoutData.exercisesCompleted.length)}%
+                        }, 0) / (workoutData.exercisesCompleted.length || 1))}%
                       </Text>
                     </View>
                   </View>
                 </View>
-              </View>
+              </View> */}
             </>
           ) : (
             /* Search Results View */
@@ -711,21 +652,30 @@ export default function WorkoutScreen({
               ) : searchResults.length > 0 ? (
                 <View className="gap-4">
                   {searchResults.map((result, idx) => (
-                    <Card key={result.id || idx} className="bg-card border-border">
-                      <CardContent className="p-4 flex-row justify-between items-center">
-                        <View className="flex-1">
-                          <Text className="text-card-foreground font-semibold text-base">{result.name}</Text>
-                          {result.muscles && result.muscles.length > 0 && (
-                            <Text className="text-muted-foreground text-sm mt-1">
-                              {result.muscles.map(m => m.muscle.name).join(', ')}
-                            </Text>
-                          )}
-                        </View>
-                        <View className="bg-primary/10 rounded-full p-2 ml-4">
-                          <DumbbellIcon />
-                        </View>
-                      </CardContent>
-                    </Card>
+                    <TouchableOpacity
+                      key={result.id || idx}
+                      onPress={() => {
+                        setSelectedExercise(result);
+                        setIsDetailSheetVisible(true);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Card className="bg-card border-border">
+                        <CardContent className="p-4 flex-row justify-between items-center">
+                          <View className="flex-1">
+                            <Text className="text-card-foreground font-semibold text-base">{result.name}</Text>
+                            {result.muscles && result.muscles.length > 0 && (
+                              <Text className="text-muted-foreground text-sm mt-1">
+                                {result.muscles.map(m => (typeof m === 'string' ? m : m.muscle?.name)).join(', ')}
+                              </Text>
+                            )}
+                          </View>
+                          <View className="bg-primary/10 rounded-full p-2 ml-4">
+                            <DumbbellIcon />
+                          </View>
+                        </CardContent>
+                      </Card>
+                    </TouchableOpacity>
                   ))}
                 </View>
               ) : (
@@ -739,7 +689,7 @@ export default function WorkoutScreen({
         </View>
       </ScrollView>
 
-      <ExerciseDetailSheet
+      <ExerciseDetailSheetV2
         isVisible={isDetailSheetVisible}
         onClose={() => {
           setIsDetailSheetVisible(false);

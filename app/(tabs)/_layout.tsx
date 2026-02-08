@@ -94,16 +94,7 @@ export default function TabLayout() {
                 }}
             />
 
-            <Tabs.Screen
-                name="workout"
-                options={{
-                    title: "Dumbell",
-                    headerShown: false,
-                    tabBarIcon: ({ focused }) => (
-                        <TabIcon focused={focused} icon={icons.dumbell} title="Dumbbell" />
-                    ),
-                }}
-            />
+            
 
             <Tabs.Screen
                 name="analytics"
@@ -115,6 +106,18 @@ export default function TabLayout() {
                     ),
                 }}
             />
+
+            <Tabs.Screen
+                name="workout"
+                options={{
+                    title: "Dumbell",
+                    headerShown: false,
+                    tabBarIcon: ({ focused }) => (
+                        <TabIcon focused={focused} icon={icons.dumbell} title="Dumbbell" />
+                    ),
+                }}
+            />
+
             <Tabs.Screen
                 name="profile"
                 options={{

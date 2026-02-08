@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { router } from 'expo-router';
 import { Icon } from '@/components/ui/icon';
 import { ChevronLeft } from 'lucide-react-native';
+import { GradientText } from '../ui/GradientText';
+import { useColorScheme } from 'nativewind';
 
 interface ExerciseHeaderProps {
   title: string;
@@ -18,6 +20,8 @@ interface ExerciseHeaderProps {
 const ExerciseHeader: React.FC<ExerciseHeaderProps> = React.memo(({
   title, currentTime, onBack, onFinish, isTablet = false
 }) => {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
 
   const handleBack = () => {
     if (onBack) {
@@ -37,11 +41,17 @@ const ExerciseHeader: React.FC<ExerciseHeaderProps> = React.memo(({
           accessibilityLabel="Go back"
           accessibilityRole="button"
         >
-          <Icon as={ChevronLeft} size={27} className="text-forground" />
+          <Icon as={ChevronLeft} size={27} className="bg-forground" />
           <View className="flex-1">
-            <Text className={cn("font-bold text-forground", isTablet ? "text-lg" : "text-base")}>{title}</Text>
+            <Text className="text-lg font-bold text-foreground">
+              {title}
+            </Text>
             <View className="flex-row items-center gap-2 mt-1">
-              <Text className={cn("font-bold text-forground", isTablet ? "text-2xl" : "text-3xl")}>{currentTime}</Text>
+              <Text
+                className="text-2xl font-bold text-foreground"
+              >
+                {currentTime}
+              </Text>
             </View>
           </View>
         </TouchableOpacity>

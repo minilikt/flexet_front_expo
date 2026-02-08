@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
+import * as ImageManipulator from 'expo-image-manipulator';
 
 export const imageService = {
     async pickImage(): Promise<string | null> {
@@ -21,6 +22,20 @@ export const imageService = {
             return result.assets[0].uri;
         }
         return null;
+    },
+
+    async processCrop(uri: string, actions: ImageManipulator.Action[]): Promise<string | null> {
+        try {
+            const result = await ImageManipulator.manipulateAsync(
+                uri,
+                actions,
+                { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
+            );
+            return result.uri;
+        } catch (error) {
+            console.error('Failed to process image crop', error);
+            return null;
+        }
     },
 
     async saveImageLocally(uri: string): Promise<string | null> {

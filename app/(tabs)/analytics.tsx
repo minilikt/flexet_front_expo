@@ -1,11 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import {
-  View,
-  ScrollView,
-  Dimensions,
-  Pressable,
-  ActivityIndicator,
-} from 'react-native';
+import { View, ScrollView, Dimensions, Pressable, ActivityIndicator } from 'react-native';
 import { LineChart } from 'react-native-chart-kit';
 import { useColorScheme } from 'nativewind';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,10 +12,17 @@ import { MiniChart } from '../../components/analysis/minichart';
 import { ClockIcon, Target } from 'lucide-react-native';
 import TimeFilterButton from '../../components/analysis/timeFilter.button';
 import { FireIcon } from '../../components/icons';
-import { analyticsService, AnalyticsSummary, ChartData } from '@/services/analyticsService';
+import {
+  analyticsService,
+  AnalyticsSummary,
+  ChartData,
+  HeatmapData,
+} from '@/services/analyticsService';
 import { useLocalData } from '@/hooks/useLocalData';
-
-const { width: screenWidth } = Dimensions.get('window');
+import { ContributionGraph } from '../../components/analysis/ContributionGraph';
+import { Zap } from 'lucide-react-native';
+import { GradientText } from '../../components/ui/GradientText';
+import MetricsSection from '@/components/MetricsSection';
 
 interface AnalyticsProps {
   className?: string;
@@ -30,9 +31,7 @@ interface AnalyticsProps {
 type TimeFilter = 'Week' | 'Month' | 'Year' | 'All';
 type MetricFilter = 'Weight' | 'Calories' | 'Time';
 
-
-
-const getChartConfig = (colorScheme: 'light' | 'dark' | 'none', metric: string) => {
+const getChartConfig = (colorScheme: string, metric: string) => {
   const isDark = colorScheme === 'dark';
   let color;
   switch (metric) {
@@ -56,12 +55,13 @@ const getChartConfig = (colorScheme: 'light' | 'dark' | 'none', metric: string) 
     strokeWidth: 2,
     barPercentage: 0.5,
     useShadowColorFromDataset: false,
-    labelColor: (opacity = 1) => isDark ? `rgba(255, 255, 255, ${opacity})` : `rgba(0, 0, 0, ${opacity})`,
+    labelColor: (opacity = 1) =>
+      isDark ? `rgba(255, 255, 255, ${opacity})` : `rgba(0, 0, 0, ${opacity})`,
     propsForDots: {
-      r: "4",
-      strokeWidth: "2",
-      stroke: isDark ? "#FFFFFF" : "#000000"
-    }
+      r: '4',
+      strokeWidth: '2',
+      stroke: isDark ? '#FFFFFF' : '#000000',
+    },
   };
 };
 
@@ -76,6 +76,7 @@ export default function Analytics({ className }: AnalyticsProps) {
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [trends, setTrends] = useState<ChartData | null>(null);
   const [distribution, setDistribution] = useState<{ [key: string]: number }>({});
+  const [heatmapData, setHeatmapData] = useState<HeatmapData[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
 
@@ -90,7 +91,7 @@ export default function Analytics({ className }: AnalyticsProps) {
         const [localSum, localDist, localTrends] = await Promise.all([
           getAnalytics(`summary_${activeTimeFilter}`),
           getAnalytics(`muscles_${activeTimeFilter}`),
-          getAnalytics(`trends_${activeMetricFilter}_${activeTimeFilter}`)
+          getAnalytics(`trends_${activeMetricFilter}_${activeTimeFilter}`),
         ]);
 
         if (localSum) setSummary(localSum);
@@ -106,15 +107,17 @@ export default function Analytics({ className }: AnalyticsProps) {
         await sync();
 
         // 3. Refresh from Remote
-        const [remoteSum, remoteDist, remoteTrends] = await Promise.all([
+        const [remoteSum, remoteDist, remoteTrends, remoteHeatmap] = await Promise.all([
           analyticsService.getSummary(activeTimeFilter),
           analyticsService.getMuscleDistribution(activeTimeFilter),
-          analyticsService.getTrends(activeMetricFilter, activeTimeFilter)
+          analyticsService.getTrends(activeMetricFilter, activeTimeFilter),
+          analyticsService.getHeatmapData(180),
         ]);
 
         setSummary(remoteSum);
         setDistribution(remoteDist);
         setTrends(remoteTrends);
+        setHeatmapData(remoteHeatmap);
       } catch (err) {
         console.error('Failed to load analytics data:', err);
       } finally {
@@ -139,7 +142,7 @@ export default function Analytics({ className }: AnalyticsProps) {
     if (trends) return trends;
     return {
       labels: ['Loading...'],
-      datasets: [{ data: [0] }]
+      datasets: [{ data: [0] }],
     };
   };
 
@@ -180,30 +183,28 @@ export default function Analytics({ className }: AnalyticsProps) {
     <ScrollView
       className="flex-1 bg-background"
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: 20 }}
-    >
-      <View className="px-5 pt-14 pb-8 space-y-6">
-
+      contentContainerStyle={{ paddingBottom: 20 }}>
+      <View className="space-y-6 px-5 pb-8 pt-14">
         {/* Header */}
         <View className="items-center space-y-4">
-          <Text className="text-3xl font-bold text-center text-foreground">
-            Analytics
-          </Text>
+          <View className="flex-row items-center gap-2">
+            <GradientText
+              className="text-center text-3xl font-bold"
+              colors={isDark ? ['#60A5FA', '#34D399'] : ['#2563EB', '#059669']}>
+              Analytics
+            </GradientText>
+          </View>
 
-          <View className="flex-row items-center justify-between w-full">
-            <Text className="text-xl font-bold text-foreground">
-              {activeTimeFilter} Summary
-            </Text>
-            <Text className="text-xs text-muted-foreground">
-              {getDateRangeText()}
-            </Text>
+          <View className="w-full flex-row items-center justify-between">
+            <Text className="text-xl font-bold text-foreground">{activeTimeFilter} Summary</Text>
+            <Text className="text-xs text-muted-foreground">{getDateRangeText()}</Text>
           </View>
         </View>
 
         {/* Body Analytics Card */}
-        <Card className="rounded-2xl p-8 border border-border bg-card">
+        <Card className="rounded-2xl border border-border bg-card p-8">
           <CardContent className="p-0">
-            <View className="mb-8 p-1 rounded-2xl flex-row space-x-1 border border-border bg-muted/30">
+            <View className="mb-8 flex-row space-x-1 rounded-2xl border border-border bg-muted/30 p-1">
               {timeFilters.map((filter) => (
                 <TimeFilterButton
                   key={filter}
@@ -215,7 +216,7 @@ export default function Analytics({ className }: AnalyticsProps) {
               ))}
             </View>
 
-            <View className="h-80 mb-4 justify-center">
+            <View className="mb-4 h-80 justify-center">
               {loading ? (
                 <ActivityIndicator size="large" color="#3B82F6" />
               ) : (
@@ -238,68 +239,45 @@ export default function Analytics({ className }: AnalyticsProps) {
             </View>
 
             {selectedDataPoint && (
-              <View className="p-3 rounded-lg mb-4 bg-primary/10">
-                <Text className="text-sm text-center text-primary">
+              <View className="mb-4 rounded-lg bg-primary/10 p-3">
+                <Text className="text-center text-sm text-primary">
                   {selectedDataPoint}:{' '}
-                  {radarChartData.find(d => d.key === selectedDataPoint)?.value}% of workouts
+                  {radarChartData.find((d) => d.key === selectedDataPoint)?.value}% of workouts
                 </Text>
               </View>
             )}
           </CardContent>
         </Card>
 
-        {/* Metrics Section */}
-        <Card className="rounded-2xl p-4 border border-border bg-card">
-          <CardContent className="p-0 space-y-4">
-            <View className="flex-row justify-center space-x-2">
-              {metricFilters.map((filter) => (
-                <Pressable
-                  key={filter}
-                  onPress={() => setActiveMetricFilter(filter)}
-                  className={cn(
-                    'px-6 py-2 rounded-full border',
-                    activeMetricFilter === filter
-                      ? 'bg-primary border-primary'
-                      : 'bg-muted border-border'
-                  )}
-                >
-                  <Text className={cn(
-                    'text-xs font-semibold',
-                    activeMetricFilter === filter ? 'text-primary-foreground' : 'text-muted-foreground'
-                  )}>
-                    {filter}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <View className="rounded-xl p-4 bg-muted/50">
-              <LineChart
-                data={getChartData()}
-                width={screenWidth - 80}
-                height={180}
-                chartConfig={getChartConfig(colorScheme ?? 'light', activeMetricFilter)}
-                bezier
-                style={{ borderRadius: 8 }}
-              />
-            </View>
-
-            <Text className="text-xs text-muted-foreground text-center">
-              {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-            </Text>
+        {/* Heatmap Section */}
+        <Card className="rounded-2xl border border-border bg-card p-5">
+          <CardContent className="p-0">
+            <ContributionGraph data={heatmapData} />
           </CardContent>
         </Card>
+        {/* Metrics Section */}
+        <MetricsSection
+          getChartData={getChartData}
+          getChartConfig={getChartConfig}
+          activeMetricFilter={activeMetricFilter}
+          setActiveMetricFilter={(filter) => setActiveMetricFilter(filter as MetricFilter)}
+          metricFilters={metricFilters}
+        />
 
-        <BodyParameterChart />
+        {/* <BodyParameterChart /> */}
 
-        <Card className="rounded-2xl p-4 border border-border bg-card">
-          <CardContent className="p-0 space-y-6">
+        <Card className="rounded-2xl border border-border bg-card p-4">
+          <CardContent className="space-y-6 p-0">
             <View className="items-center">
-              <Text className="text-lg font-bold text-foreground">
-                Total Activity
-              </Text>
+              <Text className="text-lg font-bold text-foreground">Total Activity</Text>
               <Text className="text-xs text-muted-foreground">
-                {activeTimeFilter === 'Week' ? '7 Days' : activeTimeFilter === 'Month' ? '4 Weeks' : activeTimeFilter === 'Year' ? '12 Months' : 'All Time'}
+                {activeTimeFilter === 'Week'
+                  ? '7 Days'
+                  : activeTimeFilter === 'Month'
+                    ? '4 Weeks'
+                    : activeTimeFilter === 'Year'
+                      ? '12 Months'
+                      : 'All Time'}
               </Text>
             </View>
 

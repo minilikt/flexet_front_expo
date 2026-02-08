@@ -1,268 +1,308 @@
-# Flex Frontend API Catalog
+# API Reference
 
-This document is an exhaustive reference for the Flex API. Every endpoint is listed with its method, purpose, request payload, and example response.
+Base URL: `http://localhost:5000/api`
 
-## � Authentication (`/api/auth`)
+## 🔐 Authentication (`/auth`)
 
-### POST `/register`
-Creates a new user account.
-- **Payload**:
+### Register User
+**POST** `/auth/register`
+
+Creates a new user account, hashes password, and issues initial tokens.
+
+- **Body**:
   ```json
-  { "email": "user@example.com", "password": "password123" }
+  {
+    "email": "user@example.com",
+    "password": "securePassword123"
+  }
   ```
 - **Response (201)**:
   ```json
-  { "message": "User registered successfully", "accessToken": "...", "refreshToken": "..." }
+  {
+    "message": "User registered successfully",
+    "accessToken": "eyJhb...",
+    "refreshToken": "7f8a..."
+  }
   ```
 
-### POST `/login`
-Authenticates user and returns tokens.
-- **Payload**:
+### Login
+**POST** `/auth/login`
+
+Authenticates user credentials. Revokes previous refresh tokens (rotation policy).
+
+- **Body**:
   ```json
-  { "email": "user@example.com", "password": "password123" }
-  ```
-- **Response (200)**:
-  ```json
-  { "message": "Login successful", "accessToken": "...", "refreshToken": "..." }
+  {
+    "email": "user@example.com",
+    "password": "securePassword123"
+  }
   ```
 
-### POST `/refresh`
-Exchanges a valid refresh token for a new access token.
-- **Payload**:
-  ```json
-  { "token": "refresh-token-here" }
-  ```
-- **Response (200)**:
-  ```json
-  { "accessToken": "new-access-token" }
-  ```
+### Refresh Token
+**POST** `/auth/refresh`
 
-### POST `/logout`
-Invalidates the refresh token (Server-side).
-- **Payload**:
-  ```json
-  { "token": "refresh-token-here" }
-  ```
-- **Response (200)**:
-  ```json
-  { "message": "Logged out successfully" }
-  ```
+Exchanges a valid Refresh Token for a new Access Token.
 
-### GET `/me`
-Returns the current session user info (Internal logic check).
+- **Body**: `{ "token": "refresh_token_string" }`
+- **Response (200)**: `{ "accessToken": "new_jwt_string" }`
+
+---
+
+## � User Profile (`/users`)
+
+### Get Profile
+**GET** `/users/profile`
+
+Returns the authenticated user's profile data.
+
 - **Headers**: `Authorization: Bearer <token>`
 - **Response (200)**:
   ```json
-  { "userId": "uuid-string", "email": "user@example.com" }
-  ```
-
----
-
-## 👤 User Profile (`/api/users`)
-
-### GET `/profile`
-Fetches full biometric and training data.
-- **Response (200)**:
-  ```json
   {
-    "status": "success",
-    "data": {
-       "id": "uuid", "age": 25, "gender": "male", "goal": "strength",
-       "trainingLevel": "intermediate", "equipment": ["gym", "dumbbells"]
-    }
+    "id": "uuid",
+    "email": "user@gmail.com",
+    "age": 25,
+    "gender": "male",
+    "goal": "hypertrophy",
+    "equipment": ["gym"],
+    "createdAt": "2024-..."
   }
   ```
 
-### PUT `/profile`
-Updates user profile settings.
-- **Payload**:
+### Update Profile
+**PUT** `/users/profile`
+
+Updates user biometrics and preferences. Used during Onboarding.
+
+- **Headers**: `Authorization: Bearer <token>`
+- **Body**:
   ```json
   {
-    "age": 25, "gender": "male", "goal": "STRENGTH",
-    "trainingLevel": "INTERMEDIATE", "equipment": ["Dumbbells", "Barbell"],
+    "age": 25,
+    "gender": "male",
+    "height": 180,
+    "weight": 75,
+    "goal": "muscle_mass",
+    "trainingLevel": "intermediate",
+    "sleepHours": 7.5,
+    "waterIntake": 3,
+    "equipment": ["dumbbells", "bench"],
     "workoutDays": ["Monday", "Wednesday", "Friday"]
   }
   ```
-- **Response (200)**:
-  ```json
-  { "message": "Profile updated successfully" }
-  ```
 
 ---
 
-## 💪 Workout Management (`/api/workout`)
+## �💪 Workout Management (`/workout`)
 
-### POST `/generate`
-Creates or updates the multi-week adaptive training plan.
-- **Payload**:
+### Generate Plan
+**POST** `/workout/generate`
+
+Triggers the **Workout Generator** to create a new multi-week adaptive plan.
+
+- **Headers**: `Authorization: Bearer <token>`
+- **Body**:
   ```json
   {
-    "goal": "HYPERTROPHY",
-    "days_per_week": 4,
-    "weeks": 4,
-    "available_equipment": ["Weights", "Bench"],
-    "progressionModel": "LINEAR" 
+    "goal": "hypertrophy",          // strength, hypertrophy, endurance
+    "days_per_week": 4,             // 3-6
+    "available_equipment": ["Dumbbells", "Bench"],
+    "exercises_per_day": 6,         // optional (default: 6)
+    "weeks": 4,                     // optional (default: 4)
+    "workoutDays": ["Monday"],      // optional (array of strings)
+    "progressionModel": "LINEAR"    // LINEAR, DOUBLE_PROGRESSION, WAVE
   }
   ```
-- **Response (200)**:
-  ```json
-  { "message": "Workout plan generated successfully", "plan": { "id": "uuid", "sessions": [...] } }
-  ```
+- **Response (201)**: Returns the created `WorkoutPlan` object with nested sessions.
 
-### GET `/plans`
+### Get Active Session
+**GET** `/workout/session`
+
+Fetches the user's currently active session with full nested details.
+
+- **Response (200)**: Full session object or `404` if none active.
+
+### Get My Plans
+**GET** `/workout/plans`
+
 Retrieves all workout plans for the user.
-- **Response (200)**:
-  ```json
-  { "plans": [ { "id": "...", "status": "ACTIVE", "sessions": [...] } ] }
-  ```
 
-### GET `/session`
-Retrieves the current incomplete session for the active plan.
-- **Response (200)**:
-  ```json
-  {
-    "status": "success",
-    "message": "Active session fetched successfully",
-    "data": {
-      "session": {
-        "id": "uuid",
-        "dayLabel": "Monday",
-        "focus": "Upper Body",
-        "weekNumber": 1,
-        "dayNumber": 1,
-        "isCompleted": false,
-        "exercises": [
-          {
-            "id": "uuid",
-            "exercise": { "name": "Bench Press", "gifUrl": "..." },
-            "sets": 3,
-            "reps": "8-12",
-            "restMin": 60
-          }
-        ]
-      }
-    }
-  }
-  ```
-
-### GET `/trends`
-Aggregated performance and fatigue data for charts.
-- **Response (200)**:
-  ```json
-  {
-    "trends": { "Bench Press": [ { "date": "...", "volume": 1500, "rpe": 8 } ] },
-    "fatigue": [ { "muscle": "Chest", "level": 4 } ]
-  }
-  ```
+- **Response (200)**: List of plan objects.
 
 ---
 
-## 📝 Training Logs (`/api/logs`)
+## 📝 Logging & Feedback (`/logs`)
 
-### POST `/submit` (Primary)
-Bulk submission of a complete workout session. This is the **most important** endpoint for frontend.
-- **Payload**:
+### Submit Session Result
+**POST** `/logs/submit`
+
+Submits data for a completed workout session. **Triggers Reactive Sync**.
+
+- **Body**:
   ```json
   {
-    "sessionId": "uuid",
+    "sessionId": "uuid-string",
     "durationMinutes": 60,
-    "perceivedDifficulty": 7,
-    "notes": "Felt strong today",
+    "perceivedDifficulty": 7, // 1-10 (Session RPE)
+    "notes": "Good energy today",
     "exercises": [
       {
-        "workoutExerciseId": "uuid",
-        "sets": [ { "setNumber": 1, "weight": 60, "reps": 10, "rpe": 8, "isPR": false } ],
-        "feedback": { "preference": "LIKE", "difficulty": 6, "notes": "Great burn" }
+        "workoutExerciseId": "uuid-string",
+        "sets": [
+          { "setNumber": 1, "weight": 50, "reps": 10, "rpe": 8 },
+          { "setNumber": 2, "weight": 50, "reps": 9, "rpe": 9 }
+        ],
+        "feedback": { // Optional
+          "preference": "LIKE",
+          "difficulty": 6,
+          "notes": "Felt good"
+        }
       }
     ]
   }
   ```
-- **Response (200)**:
-  ```json
-  { "message": "Session processed and future plan adapted.", "result": { ... } }
-  ```
 
-### POST `/recovery`
-Log daily readiness metrics.
-- **Payload**:
+### Log Daily Recovery
+**POST** `/logs/recovery`
+
+Logs recovery metrics which influence Deload Logic.
+
+- **Body**:
   ```json
   {
-    "readiness": 8, "sleep": 7.5, "fatigue": 4, "soreness": 3,
-    "muscleFatigues": [ { "muscleId": "uuid", "level": 6 } ]
+    "readiness": 8,        // 1-10
+    "sleep": 7.5,          // hours
+    "fatigue": 4,          // 1-10 (Systemic)
+    "soreness": 3,         // 1-10
+    "muscleFatigues": [    // Optional specific muscle fatigue
+      { "muscleId": "uuid", "level": 6 }
+    ]
   }
   ```
 
 ---
 
-## 🔍 Exercises (`/api/exercises`)
+## 🔍 Data Resources
 
-### GET `/`
-Search the exercise library using robust filters.
+### Get Exercises
+**GET** `/exercises`
+
+Returns the library of exercises.
+
 - **Query Params**:
-  - `search`: Partial name match (e.g., "bench")
-  - `muscle`: Filter by muscle name (e.g., "Chest")
-  - `equipment`: Filter by equipment name (e.g., "Dumbbells")
-  - `category`: Filter by category name (e.g., "Strength")
-- **Response (200)**:
+  - `muscleId`: Filter by muscle
+  - `equipmentId`: Filter by equipment
+  - `categoryId`: Filter by category
+  - `search`: String search for name
+  - `limit`: Number of results (default: 50)
+
+### Get Filter Metadata
+**GET** `/exercises/metadata`
+
+Returns lists of muscles, equipment, and categories to populate filter UI.
+
+### Get Performance Trends
+**GET** `/workout/trends`
+
+Returns aggregated stats for visualization (e.g., 1RM progress over time).
+
+---
+
+## 📊 Analytics (`/analytics`) [NEW]
+
+### Dashboard Summary
+**GET** `/analytics/summary`
+
+Returns streaks, weekly tonnage, and current goal progress.
+
+### Muscle Distribution
+**GET** `/analytics/muscles`
+
+Returns volume (kg) breakdown per muscle group for radar charts.
+
+### Body Metrics History
+**GET** `/analytics/metrics`
+
+Returns historical body measurements (weight, fat %) for progress charts.
+
+### Log Body Metric
+**POST** `/analytics/metrics`
+
+Logs current physiological data.
+
+- **Body**:
   ```json
   {
-    "success": true,
-    "message": "Exercises fetched successfully",
-    "data": {
-      "count": 15,
-      "exercises": [
-        {
-          "id": "uuid",
-          "name": "Barbell Bench Press",
-          "muscles": [{ "muscle": { "name": "Chest" }, "role": "PRIMARY" }],
-          "equipment": [...]
-        }
-      ]
+    "weight": 75.5,
+    "fatPercentage": 14.2
+  }
+  ```
+
+### Get Recovery Summary
+Returns the user's current recovery status based on sleep, readiness, and fatigue logs.
+
+- **URL**: `/api/analytics/recovery-summary`
+- **Method**: `GET`
+- **Auth Required**: Yes
+
+#### Success Response
+- **Code**: 200 OK
+- **Content**:
+```json
+{
+  "status": "success",
+  "data": {
+    "summary": {
+      "readiness": 85,
+      "sleep": 7.5,
+      "soreness": 3,
+      "fatigue": 4,
+      "fatiguedMuscles": ["Quads", "Lower Back"],
+      "recommendedIntensity": "HIGH" // HIGH, MODERATE, LOW, REST
     }
   }
-  ```
+}
+```
 
-### GET `/metadata`
-Get muscles/equipment/categories for filter labels.
-- **Response (200)**:
-  ```json
-  { "muscles": [...], "equipment": [...], "categories": [...] }
-  ```
+### Get Exercise History
+Returns a feed of completed exercises, grouped by date.
 
----
+- **URL**: `/api/analytics/history`
+- **Method**: `GET`
+- **Auth Required**: Yes
+- **Query Params**:
+  - `limit`: Number of items to return (default: 30)
+  - `offset`: Pagination offset (default: 0)
 
-## 📊 Analytics (`/api/analytics`)
-
-### GET `/summary`
-Dashboard cards (streaks, total volume).
-- **Response (200)**:
-  ```json
-  { "streak": 5, "weeklyVolume": 12000, "goalProgress": 0.8 }
-  ```
-
-### GET `/muscles`
-Radar chart data (volume per muscle group).
-- **Response (200)**:
-  ```json
-  { "Chest": 2500, "Back": 3000, "Legs": 4500 }
-  ```
-
-### GET `/metrics`
-Weight and body fat history.
-- **Response (200)**:
-  ```json
-  [ { "date": "...", "weight": 75.5, "fatPercentage": 14 } ]
-  ```
-
-### POST `/metrics`
-Log current weight/fat percentage.
-- **Payload**: `{ "weight": 76, "fatPercentage": 14.1 }`
-
----
-
-## 🔬 Enums Reference
-Use these exact strings in requests:
-- **Goals**: `STRENGTH`, `HYPERTROPHY`, `ENDURANCE`, `MAINTENANCE`, `WEIGHT_LOSS`
-- **Level**: `BEGINNER`, `INTERMEDIATE`, `ADVANCED`
-- **Feedback**: `NEUTRAL`, `LIKE`, `DISLIKE`, `AVOID`
-- **Progression**: `LINEAR`, `DOUBLE_PROGRESSION`, `WAVE`
+#### Success Response
+- **Code**: 200 OK
+- **Content**:
+```json
+{
+  "status": "success",
+  "data": {
+    "history": [
+      {
+        "date": "Feb 7",
+        "rawDate": "2026-02-07T14:30:00.000Z",
+        "items": [
+          {
+            "id": "evt_123",
+            "exercise": "Bench Press",
+            "bodyPart": "Chest",
+            "time": "2:30 PM",
+            "sets": 4,
+            "reps": 32,
+            "weight": 85,
+            "metric": "kg",
+            "isPR": true,
+            "prWeight": 85,
+            "calories": 45,
+            "duration": 12
+          }
+        ]
+      }
+    ]
+  }
+}
+```

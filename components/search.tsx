@@ -13,7 +13,7 @@ interface SearchProps {
 export function Search({ value, onChangeText, placeholder = "Search workouts..." }: SearchProps) {
     return (
         <View className="relative w-full">
-            <View className="absolute left-3 top-0 bottom-0 justify-center z-10">
+            <View className="absolute left-2 top-2 bottom-2 aspect-square items-center justify-center bg-black rounded-full z-10">
                 <Icon as={SearchIcon} size={20} className="text-muted-foreground" />
             </View>
             <Input

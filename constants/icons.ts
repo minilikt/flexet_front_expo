@@ -30,4 +30,5 @@ export const icons = {
   clock,
   target,
   fire1,
+  
 };

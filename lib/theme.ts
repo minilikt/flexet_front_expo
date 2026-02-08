@@ -1,5 +1,5 @@
 import { DarkTheme, DefaultTheme, type Theme } from '@react-navigation/native';
- 
+
 export const THEME = {
   light: {
     background: 'hsl(0 0% 100%)',
@@ -8,10 +8,10 @@ export const THEME = {
     cardForeground: 'hsl(0 0% 3.9%)',
     popover: 'hsl(0 0% 100%)',
     popoverForeground: 'hsl(0 0% 3.9%)',
-    primary: 'hsl(0 0% 9%)',
-    primaryForeground: 'hsl(0 0% 98%)',
+    primary: 'hsl(212 100% 47%)',
+    primaryForeground: 'hsl(0 0% 100%)',
     secondary: 'hsl(0 0% 96.1%)',
-    secondaryForeground: 'hsl(0 0% 9%)',
+    secondaryForeground: 'hsl(212 100% 47%)',
     muted: 'hsl(0 0% 96.1%)',
     mutedForeground: 'hsl(0 0% 45.1%)',
     accent: 'hsl(0 0% 96.1%)',
@@ -19,7 +19,7 @@ export const THEME = {
     destructive: 'hsl(0 84.2% 60.2%)',
     border: 'hsl(0 0% 89.8%)',
     input: 'hsl(0 0% 89.8%)',
-    ring: 'hsl(0 0% 63%)',
+    ring: 'hsla(0, 11%, 2%, 1.00)',
     radius: '0.625rem',
     chart1: 'hsl(12 76% 61%)',
     chart2: 'hsl(173 58% 39%)',
@@ -34,10 +34,10 @@ export const THEME = {
     cardForeground: 'hsl(0 0% 98%)',
     popover: 'hsl(0 0% 3.9%)',
     popoverForeground: 'hsl(0 0% 98%)',
-    primary: 'hsl(0 0% 98%)',
-    primaryForeground: 'hsl(0 0% 9%)',
+    primary: 'hsl(212 100% 47%)',
+    primaryForeground: 'hsl(0 0% 100%)',
     secondary: 'hsl(0 0% 14.9%)',
-    secondaryForeground: 'hsl(0 0% 98%)',
+    secondaryForeground: 'hsl(212 100% 47%)',
     muted: 'hsl(0 0% 14.9%)',
     mutedForeground: 'hsl(0 0% 63.9%)',
     accent: 'hsl(0 0% 14.9%)',
@@ -54,7 +54,7 @@ export const THEME = {
     chart5: 'hsl(340 75% 55%)',
   },
 };
- 
+
 export const NAV_THEME: Record<'light' | 'dark', Theme> = {
   light: {
     ...DefaultTheme,
