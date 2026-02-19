@@ -10,6 +10,7 @@
     "clean": "rm -rf .expo node_modules"
   },
   "dependencies": {
+    "@expo/ui": "0.2.0-beta.9",
     "@react-native-masked-view/masked-view": "^0.3.2",
     "@react-navigation/native": "^7.0.0",
     "@rn-primitives/alert-dialog": "^1.2.0",
@@ -21,6 +22,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "expo": "~54.0.29",
+    "expo-blur": "~15.0.8",
     "expo-constants": "~18.0.12",
     "expo-file-system": "~19.0.21",
     "expo-image": "^3.0.11",

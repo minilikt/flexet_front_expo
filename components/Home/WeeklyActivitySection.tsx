@@ -1,24 +1,31 @@
 import React from 'react';
 import { View, Text } from 'react-native';
-import WeeklyDayItem from './WeeklyDayItem';
+import DayIndicator from './DayIndicator';
 
 interface WeeklyActivitySectionProps {
-  data: {
-    days: string[];
-    activityStates: ('active' | 'scheduled' | 'none')[];
+  data?: {
+    weeklyProgress: ('active' | 'scheduled' | 'none')[];
   };
 }
 
 export default function WeeklyActivitySection({ data }: WeeklyActivitySectionProps) {
+  const weeklyProgress = data?.weeklyProgress ?? [
+    'none',
+    'none',
+    'none',
+    'none',
+    'none',
+    'none',
+    'none',
+  ];
+  const dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   return (
-    <View className="rounded-xl p-4 bg-card shadow-lg shadow-primary/80 elevation-11">
-      <Text className="text-primary text-lg font-semibold mb-4">
-        Weekly Activity
-      </Text>
+    <View className="elevation-11 rounded-2xl bg-card p-4 shadow-lg shadow-primary/80">
+      <Text className="mb-4 text-lg font-semibold text-primary">Weekly Activity</Text>
 
       <View className="flex-row justify-between">
-        {data.days.map((day, index) => (
-          <WeeklyDayItem key={index} day={day} state={data.activityStates[index]} />
+        {weeklyProgress.map((state, index) => (
+          <DayIndicator size={40} key={index} day={dayLabels[index]} state={state} />
         ))}
       </View>
     </View>

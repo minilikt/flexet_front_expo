@@ -1,153 +1,195 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, LayoutAnimation, Platform, UIManager } from 'react-native';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { workoutService } from '@/services/workoutService';
+import { useSQLiteContext } from 'expo-sqlite';
+import { localDbService } from '@/services/localDbService';
 import { router } from 'expo-router';
-import { ChevronDown, ChevronRight, Activity, Calendar, Zap, LayoutGrid, Code } from 'lucide-react-native';
-
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-    UIManager.setLayoutAnimationEnabledExperimental(true);
-}
+import { Icon } from '@/components/ui/icon';
+import { ChevronLeft } from 'lucide-react-native';
 
 export default function ExercisePlanTrialScreen() {
-    const [plansRes, setPlansRes] = useState<any>(null);
-    const [view, setView] = useState<'visual' | 'json'>('visual');
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+  const db = useSQLiteContext();
+  const [plans, setPlans] = useState<any[]>([]);
+  const [stats, setStats] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<'Local' | 'Remote'>('Local');
 
-    const fetchData = async () => {
-        setLoading(true);
-        setError(null);
+  const loadLocalPlans = async () => {
+    setLoading(true);
+    setError(null);
+    setSource('Local');
+    try {
+      console.log('[DEBUG] Loading plans from local storage...');
+      const localPlans = await localDbService.getWorkoutPlans(db);
+      console.log('[DEBUG] Local plans found:', localPlans?.length || 0);
+      setPlans(localPlans || []);
+
+      const tables = ['users', 'workout_plans', 'active_session', 'analytics_cache', 'exercises'];
+      const st: Record<string, number> = {};
+      for (const table of tables) {
         try {
-            const res = await workoutService.getPlans();
-            setPlansRes(res);
-        } catch (err: any) {
-            setError(err.message || 'Failed to fetch data');
-        } finally {
-            setLoading(false);
+          const res = await db.getFirstAsync<{ count: number }>(
+            `SELECT COUNT(*) as count FROM ${table}`
+          );
+          st[table] = res?.count || 0;
+        } catch (e) {
+          st[table] = -1; // Error
         }
-    };
+      }
+      setStats(st);
+    } catch (err: any) {
+      console.error('[DEBUG] Error loading local plans:', err);
+      setError(err.message || 'Failed to load local plans');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    useEffect(() => {
-        fetchData();
-    }, []);
+  const loadRemotePlans = async () => {
+    setLoading(true);
+    setError(null);
+    setSource('Remote');
+    try {
+      const api = (await import('@/lib/api')).default;
+      console.log('[DEBUG] Loading plans from Remote API...');
+      const response = await api.get('/plans/my-plans');
+      if (response.data?.success || response.data?.status === 'success') {
+        const remotePlans = response.data.data.plans || [];
+        setPlans(remotePlans);
+      } else {
+        setError('API returned error or empty');
+      }
+    } catch (err: any) {
+      console.error('[DEBUG] Error loading remote plans:', err);
+      setError(err.message || 'Failed to fetch from API');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    const switchView = (newView: 'visual' | 'json') => {
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-        setView(newView);
-    };
+  const syncRemotePlans = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { syncService } = await import('@/services/syncService');
+      console.log('[DEBUG] Triggering explicit syncWorkoutPlans...');
+      await syncService.syncWorkoutPlans(db);
+      console.log('[DEBUG] Sync completed, reloading local plans...');
+      await loadLocalPlans();
+    } catch (err: any) {
+      console.error('[DEBUG] Error syncing remote plans:', err);
+      setError(err.message || 'Failed to sync from API');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    const plans = plansRes?.data?.plans || [];
+  useEffect(() => {
+    loadLocalPlans();
+  }, []);
 
-    return (
-        <SafeAreaView className="flex-1 bg-zinc-950">
-            <View className="px-6 py-4 border-b border-zinc-900 flex-row justify-between items-center bg-zinc-950">
-                <View>
-                    <Text className="text-2xl font-bold text-emerald-400">Workout Plans</Text>
-                    <TouchableOpacity onPress={() => router.back()}>
-                        <Text className="text-zinc-500 text-xs mt-1">← Back to Dashboard</Text>
-                    </TouchableOpacity>
-                </View>
-                <View className="flex-row bg-zinc-900 p-1 rounded-xl">
-                    <TouchableOpacity
-                        onPress={() => switchView('visual')}
-                        className={`px-4 py-2 rounded-lg flex-row items-center ${view === 'visual' ? 'bg-emerald-500/10 border border-emerald-500/20' : ''}`}
-                    >
-                        <LayoutGrid size={14} color={view === 'visual' ? '#10b981' : '#71717a'} />
-                        <Text className={`ml-2 text-xs font-bold ${view === 'visual' ? 'text-emerald-400' : 'text-zinc-500'}`}>Visual</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        onPress={() => switchView('json')}
-                        className={`px-4 py-2 rounded-lg flex-row items-center ${view === 'json' ? 'bg-emerald-500/10 border border-emerald-500/20' : ''}`}
-                    >
-                        <Code size={14} color={view === 'json' ? '#10b981' : '#71717a'} />
-                        <Text className={`ml-2 text-xs font-bold ${view === 'json' ? 'text-emerald-400' : 'text-zinc-500'}`}>JSON</Text>
-                    </TouchableOpacity>
-                </View>
+  return (
+    <SafeAreaView className="flex-1 bg-black">
+      <View className="flex-row items-center justify-between border-b border-zinc-800 px-4 py-4">
+        <TouchableOpacity onPress={() => router.back()} className="p-2">
+          <Icon as={ChevronLeft} size={24} className="text-white" />
+        </TouchableOpacity>
+        <Text className="text-xl font-bold text-white">Exercise Plan Preview</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      <View className="flex-row justify-between p-4">
+        <View className="flex-row items-center rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2">
+          {Object.entries(stats).map(([table, count]) => (
+            <Text key={table} className="mr-3 text-[10px] text-zinc-400">
+              {table.split('_')[0]}:{count < 0 ? 'ERR' : count}
+            </Text>
+          ))}
+        </View>
+        <View className="flex-row gap-2">
+          <TouchableOpacity
+            onPress={loadLocalPlans}
+            disabled={loading}
+            className="rounded-full border border-zinc-700 bg-zinc-800 px-4 py-2">
+            <Text className="text-xs font-semibold text-white">Local</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={loadRemotePlans}
+            disabled={loading}
+            className="rounded-full border border-zinc-700 bg-zinc-800 px-4 py-2">
+            <Text className="text-xs font-semibold text-white">Fetch</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={syncRemotePlans}
+            disabled={loading}
+            className="rounded-full bg-[#0070F0] px-4 py-2">
+            <Text className="text-xs font-semibold text-white">Sync Remote</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView className="flex-1 px-4">
+        {loading ? (
+          <View className="items-center py-20">
+            <ActivityIndicator color="#0070F0" size="large" />
+            <Text className="mt-4 text-zinc-400">
+              {source === 'Local' ? 'Fetching from SQLite...' : 'Loading from API...'}
+            </Text>
+          </View>
+        ) : error ? (
+          <View className="items-center py-20">
+            <Text className="font-bold text-red-500">Error</Text>
+            <Text className="mt-2 text-center text-zinc-400">{error}</Text>
+          </View>
+        ) : plans.length === 0 ? (
+          <View className="items-center py-20">
+            <Text className="text-center text-lg text-zinc-400">
+              No plans found in {source === 'Local' ? 'local storage' : 'remote API'}.{'\n'}
+              {source === 'Local' ? 'Registration might not have completed or sync failed.' : ''}
+            </Text>
+          </View>
+        ) : (
+          <View className="pb-10">
+            <View className="mb-4">
+              <Text className="text-xs font-bold uppercase text-zinc-500">
+                Showing {plans.length} plans from {source}
+              </Text>
             </View>
-
-            {loading ? (
-                <View className="flex-1 items-center justify-center">
-                    <ActivityIndicator color="#10b981" />
-                    <Text className="text-zinc-500 mt-4 font-medium">Loading your workout plans...</Text>
+            {plans.map((plan, index) => (
+              <View
+                key={plan.id || index}
+                className="mb-6 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+                <Text className="mb-2 text-lg font-bold text-white">
+                  {plan.name || 'Workout Plan'}
+                </Text>
+                <View className="mb-4 flex-row justify-between">
+                  <Text className="text-sm text-zinc-400">
+                    Goal: <Text className="text-white">{plan.goal}</Text>
+                  </Text>
+                  <Text className="text-sm text-zinc-400">
+                    Days/Week: <Text className="text-white">{plan.daysPerWeek}</Text>
+                  </Text>
                 </View>
-            ) : error ? (
-                <View className="p-6">
-                    <View className="bg-red-500/10 p-4 rounded-2xl border border-red-500/20">
-                        <Text className="text-red-400 font-semibold text-center">{error}</Text>
-                    </View>
-                    <TouchableOpacity onPress={fetchData} className="mt-4 bg-emerald-500 py-4 rounded-2xl">
-                        <Text className="text-black font-bold text-center">Retry Connection</Text>
-                    </TouchableOpacity>
+
+                <Text className="mb-2 font-mono text-xs text-zinc-500">JSON STORAGE DATA:</Text>
+                <View className="rounded-lg bg-zinc-950 p-3">
+                  <Text className="font-mono text-[10px] text-zinc-400">
+                    {JSON.stringify(plan, null, 2)}
+                  </Text>
                 </View>
-            ) : view === 'visual' ? (
-                <ScrollView className="flex-1" contentContainerStyle={{ padding: 20 }}>
-                    {plans.length === 0 ? (
-                        <View className="py-20 items-center">
-                            <Text className="text-zinc-500 italic text-center">No workout plans found. Generate one in the dashboard!</Text>
-                        </View>
-                    ) : (
-                        <View className="gap-6">
-                            {plans.map((plan: any) => (
-                                <View key={plan.id} className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl">
-                                    <View className="p-6 border-b border-zinc-800 bg-emerald-500/5">
-                                        <Text className="text-xl font-bold text-white mb-2">{plan.goal || 'Custom Plan'}</Text>
-                                        <View className="flex-row gap-2">
-                                            <View className="bg-zinc-800 px-3 py-1 rounded-md">
-                                                <Text className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">{plan.daysPerWeek || plan.frequency || 'N/A'}/WEEK</Text>
-                                            </View>
-                                            <View className="bg-zinc-800 px-3 py-1 rounded-md">
-                                                <Text className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">{new Date(plan.createdAt).toLocaleDateString()}</Text>
-                                            </View>
-                                        </View>
-                                    </View>
-                                    <View className="p-6">
-                                        <Text className="text-zinc-500 text-xs font-bold uppercase mb-4 tracking-widest">Sessions</Text>
-                                        <View className="gap-2">
-                                            {plan.sessions?.map((session: any) => (
-                                                <View key={session.id} className="flex-row justify-between items-center py-3 border-b border-zinc-800/50">
-                                                    <View>
-                                                        <Text className="text-emerald-400 font-bold">{session.focus || 'Active Session'}</Text>
-                                                        <Text className="text-zinc-500 text-xs">
-                                                            {session.exercises?.length || 0} exercises • {session.isCompleted ? <Text className="text-emerald-500">Completed</Text> : 'Pending'}
-                                                        </Text>
-                                                    </View>
-                                                    <Text className="text-zinc-600 text-xs font-mono">W{session.weekNumber}-D{session.dayNumber}</Text>
-                                                </View>
-                                            ))}
-                                        </View>
-                                    </View>
-                                </View>
-                            ))}
-                        </View>
-                    )}
-                </ScrollView>
-            ) : (
-                <ScrollView className="flex-1 bg-zinc-950 p-4">
-                    <View className="bg-zinc-900 p-6 rounded-3xl border border-zinc-800 shadow-2xl">
-                        <Text className="text-emerald-500 font-mono text-xs leading-5">
-                            {renderHighlightedJson(plansRes)}
-                        </Text>
-                    </View>
-                </ScrollView>
-            )}
-
-            <TouchableOpacity
-                onPress={fetchData}
-                className="absolute bottom-8 right-8 w-16 h-16 bg-emerald-500 rounded-full items-center justify-center shadow-2xl shadow-emerald-500/40"
-            >
-                <Zap size={24} color="black" />
-            </TouchableOpacity>
-        </SafeAreaView>
-    );
-}
-
-// Simple JSON highlighting for React Native
-function renderHighlightedJson(data: any) {
-    if (!data) return null;
-    const jsonStr = JSON.stringify(data, null, 2);
-
-    // This is a bit of a hack since we can't easily do nested spans in a single text block with regex replaces efficiently
-    // So we'll just return the pre-formatted string for now, but in a real app we'd tokenise this nicely.
-    return jsonStr;
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
 }

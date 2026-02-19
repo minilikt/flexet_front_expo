@@ -1,10 +1,10 @@
-import { View, Text, Pressable, Dimensions } from 'react-native'
-import React from 'react'
-import { Card, CardContent } from './ui/card'
-import { cn } from '@/lib/utils'
-import { LineChart } from 'react-native-chart-kit'
-import { useColorScheme } from 'nativewind'
-import { ChartData } from '@/services/analyticsService'
+import { View, Text, Pressable, Dimensions } from 'react-native';
+import React from 'react';
+import { Card, CardContent } from './ui/card';
+import { cn } from '@/lib/utils';
+import { LineChart } from 'react-native-chart-kit';
+import { useColorScheme } from 'nativewind';
+import { ChartData } from '@/services/analyticsService';
 
 interface MetricsSectionProps {
   getChartData: () => ChartData;
@@ -14,42 +14,44 @@ interface MetricsSectionProps {
   metricFilters: string[];
 }
 
-export default function MetricsSection({ 
-  getChartData, 
-  getChartConfig, 
-  activeMetricFilter, 
+export default function MetricsSection({
+  getChartData,
+  getChartConfig,
+  activeMetricFilter,
   setActiveMetricFilter,
-  metricFilters 
+  metricFilters,
 }: MetricsSectionProps) {
   const { colorScheme } = useColorScheme();
   const { width: screenWidth } = Dimensions.get('window');
 
   return (
-    <Card className="rounded-2xl p-4 border border-border bg-card">
-      <CardContent className="p-0 space-y-4">
+    <Card className="rounded-2xl border border-border bg-card p-4">
+      <CardContent className="space-y-4 p-0">
         <View className="flex-row justify-center space-x-2">
           {metricFilters.map((filter) => (
             <Pressable
               key={filter}
               onPress={() => setActiveMetricFilter(filter)}
               className={cn(
-                'px-6 py-2 rounded-full border',
+                'rounded-full border px-6 py-2',
                 activeMetricFilter === filter
-                  ? 'bg-primary border-primary'
-                  : 'bg-muted border-border'
-              )}
-            >
-              <Text className={cn(
-                'text-xs font-semibold',
-                activeMetricFilter === filter ? 'text-primary-foreground' : 'text-muted-foreground'
+                  ? 'border-primary bg-primary'
+                  : 'border-border bg-muted'
               )}>
+              <Text
+                className={cn(
+                  'text-xs font-semibold',
+                  activeMetricFilter === filter
+                    ? 'text-primary-foreground'
+                    : 'text-muted-foreground'
+                )}>
                 {filter}
               </Text>
             </Pressable>
           ))}
         </View>
 
-        <View className="rounded-xl p-4 bg-muted/50">
+        <View className="rounded-xl bg-muted/50 p-4">
           <LineChart
             data={getChartData()}
             width={screenWidth - 80}
@@ -60,10 +62,14 @@ export default function MetricsSection({
           />
         </View>
 
-        <Text className="text-xs text-muted-foreground text-center">
-          {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+        <Text className="text-center text-xs text-muted-foreground">
+          {new Date().toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          })}
         </Text>
       </CardContent>
     </Card>
-  )
+  );
 }

@@ -41,7 +41,7 @@ export default function SettingsScreen() {
   const themeOptions = [
     { key: 'light', label: 'Light Mode', icon: Sun },
     { key: 'dark', label: 'Dark Mode', icon: Moon },
-    { key: 'system', label: 'Follow System', icon: Smartphone },
+    // { key: 'system', label: 'Follow System', icon: Smartphone },
   ];
   const [logoutDialogOpen, setLogoutDialogOpen] = React.useState(false);
 

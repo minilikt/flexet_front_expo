@@ -1,19 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { View, ScrollView, ActivityIndicator, Text, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import Header from '@/components/Home/header';
 import TodayActivitySection from '@/components/Home/TodayActivitySection';
 import ActionCardsSection from '@/components/Home/ActionCardsSection';
 import WeeklyActivitySection from '@/components/Home/WeeklyActivitySection';
 import GymsSection from '@/components/Home/GymSection';
 import { useAuth } from '@/context/auth';
-import { homeService } from '@/services/homeService';
-import { analyticsService } from '@/services/analyticsService';
-import { mapHomeData } from '@/utils/homeDataMapper';
-import { useLocalData } from '@/hooks/useLocalData';
+import { useDashboard } from '@/hooks/useDashboard';
 import { Skeleton } from '@/components/ui/skeleton';
 import PremiumStreakCard from '@/components/Home/PremiumStreakCard';
 import { Card } from '@/components/ui/card';
+import Streak from '@/components/Home/streak';
 
 // Mock data as fallback
 const MOCK_DATA = {
@@ -55,65 +54,28 @@ const MOCK_DATA = {
 
 export default function HomePage() {
   const { user: authUser } = useAuth();
-  const { getProfile, getAnalytics, sync } = useLocalData();
+  const { getDashboardData, refreshDashboard } = useDashboard();
   const [data, setData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadLocalData = async () => {
-    try {
-      const [profile, summary] = await Promise.all([getProfile(), getAnalytics('summary_Week')]);
-
-      const displayProfile = authUser || profile;
-
-      if (displayProfile) {
-        // Show at least the profile/header immediately
-        console.log('[HomePage] Loaded local data (at least profile)');
-        const mappedData = mapHomeData(summary || {}, { user: displayProfile });
-        setData(mappedData);
-        setIsLoading(false);
-      }
-    } catch (err) {
-      console.error('Failed to load local data:', err);
-    }
-  };
-
-  const fetchData = async () => {
+  const loadData = async () => {
     try {
       if (!data) setIsLoading(true);
       setError(null);
 
-      // Sync from backend to SQLite
-      await sync();
+      // Strictly local fetch through hook
+      const result = await getDashboardData(authUser);
 
-      // Refresh from updated local DB
-      const [profile, summary, timeTrend, caloriesTrend, workoutTrend, progressTrend] =
-        await Promise.all([
-          getProfile(),
-          getAnalytics('summary_Week'),
-          analyticsService.getTrends('Time', 'Week').catch(() => null),
-          analyticsService.getTrends('Calories', 'Week').catch(() => null),
-          analyticsService.getTrends('Workout', 'Week').catch(() => null),
-          analyticsService.getTrends('Progress', 'Week').catch(() => null),
-        ]);
-
-      if (!profile || !summary) {
-        throw new Error('No data available');
+      if (result) {
+        setData(result);
+      } else if (!data) {
+        setError('Preparing your dashboard...');
       }
-
-      const trends = {
-        time: timeTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
-        calories: caloriesTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
-        workouts: workoutTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
-        progress: progressTrend?.datasets[0]?.data || [0, 0, 0, 0, 0, 0, 0],
-      };
-
-      const mappedData = mapHomeData(summary, { user: authUser || profile }, trends);
-      setData(mappedData);
     } catch (err) {
-      console.error('Failed to sync/fetch home data:', err);
+      console.error('[HomePage] Failed to fetch dashboard data:', err);
       if (!data) {
-        setError('Could not load dashboard data. Please check your connection.');
+        setError('Could not load dashboard data.');
       }
     } finally {
       setIsLoading(false);
@@ -121,12 +83,17 @@ export default function HomePage() {
   };
 
   useEffect(() => {
-    const init = async () => {
-      await loadLocalData();
-      await fetchData();
-    };
-    init();
-  }, [authUser?.localAvatar]);
+    loadData();
+
+    // Background refresh through hook
+    refreshDashboard().then(() => loadData());
+  }, [authUser?.id]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadData();
+    }, [authUser?.id])
+  );
 
   if (isLoading && !data) {
     return (
@@ -158,8 +125,8 @@ export default function HomePage() {
       <SafeAreaView className="flex-1 items-center justify-center bg-background px-6">
         <Text className="mb-2 text-center text-xl font-bold text-foreground">Oops!</Text>
         <Text className="mb-6 text-center text-muted-foreground">{error}</Text>
-        <TouchableOpacity onPress={fetchData} className="rounded-full bg-primary px-8 py-3">
-          <Text className="font-bold text-white">Retry</Text>
+        <TouchableOpacity onPress={() => loadData()} className="rounded-full bg-primary px-8 py-3">
+          <Text className="font-bold text-primary-foreground">Retry</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -180,8 +147,11 @@ export default function HomePage() {
           <TodayActivitySection data={homeData.todayActivity} />
 
           {/* Streak Tracker */}
-          <PremiumStreakCard data={homeData.streak} />
+          <View className="w-full px-1">
+            <Streak data={homeData.streak} />
+          </View>
 
+          {/* <PremiumStreakCard data={homeData.streak} /> */}
           {/* Action Cards Carousel */}
           {/* <ActionCardsSection
                         cards={homeData.actionCards}
@@ -189,7 +159,7 @@ export default function HomePage() {
                     /> */}
 
           {/* Weekly Activity */}
-          <WeeklyActivitySection data={homeData.weeklyActivity} />
+          <WeeklyActivitySection data={homeData.streak} />
 
           {/* Gyms Near You */}
           {/* <GymsSection gyms={homeData.gyms} onGymPress={(gymId) => { console.log('Gym pressed:', gymId); }} /> */}

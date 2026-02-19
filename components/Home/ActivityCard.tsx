@@ -36,7 +36,7 @@ export default function ActivityCard({
   };
 
   return (
-    <View className="flex-1 bg-card rounded-2xl p-4 shadow-sm border border-border">
+    <View className="flex-1 bg-card rounded-2xl p-4 shadow-xl shadow-primary border border-border">
       <View className="gap-3">
         {/* Top Info */}
         <View className="flex-row items-center justify-between">

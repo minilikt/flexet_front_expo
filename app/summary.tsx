@@ -181,6 +181,7 @@ export default function SummaryScreen() {
                 workoutData={workoutData}
                 cardPadding={20}
                 isTablet={isTablet}
+                visible={false}
               />
 
               <Button
@@ -188,7 +189,7 @@ export default function SummaryScreen() {
                   router.push('/history');
                 }}
                 className="w-[80%] flex-row items-start gap-2 self-center rounded-2xl bg-primary shadow-lg shadow-blue-500/50">
-                <RefreshCcwDot size={24} color="#0070F0" strokeWidth={3} />
+                <RefreshCcwDot size={24} color="white" strokeWidth={3} />
                 <Text className="font-bold text-primary-foreground">View Workout History</Text>
               </Button>
 
@@ -236,7 +237,7 @@ export default function SummaryScreen() {
                   setShowComingSoon(true);
                 }}
                 className="w-[80%] flex-row items-start gap-2 self-center rounded-2xl bg-primary shadow-lg shadow-blue-500/50">
-                <Share2 size={24} color="#0070F0" strokeWidth={3} />
+                <Share2 size={24} color="white" strokeWidth={3} />
                 <Text className="font-bold text-primary-foreground">View Personal Records</Text>
               </Button>
               <Button
@@ -245,7 +246,7 @@ export default function SummaryScreen() {
                   setShowComingSoon(true);
                 }}
                 className="w-[80%] flex-row items-start gap-2 self-center rounded-2xl bg-primary shadow-lg shadow-blue-500/50">
-                <Download size={24} color="#0070F0" strokeWidth={3} />
+                <Download size={24} color="white" strokeWidth={3} />
                 <Text className="font-bold text-primary-foreground">Export Workout Data</Text>
               </Button>
               <Button
@@ -254,7 +255,7 @@ export default function SummaryScreen() {
                   setShowComingSoon(true);
                 }}
                 className="w-[80%] flex-row items-start gap-2 self-center rounded-2xl bg-primary shadow-lg shadow-blue-500/50">
-                <RefreshCcw size={24} color="#0070F0" strokeWidth={3} />
+                <RefreshCcw size={24} color="white" strokeWidth={3} />
                 <Text className="font-bold text-primary-foreground">Refresh Analytics</Text>
               </Button>
             </>

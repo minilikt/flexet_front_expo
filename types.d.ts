@@ -4,9 +4,12 @@ export interface ExerciseSet {
   weight: number;
   reps: number;
   isCompleted: boolean;
+  startTime?: number; // Timestamp when set started
+  duration?: number; // Seconds elapsed
+  restDuration?: number; // Seconds rested after this set
 }
 
-// Exercise Data Interface  
+// Exercise Data Interface
 export interface ExerciseData {
   id: string;
   name: string;
@@ -14,6 +17,8 @@ export interface ExerciseData {
   sets: ExerciseSet[];
   totalSets: number;
   completedSets: number;
+  startTime?: number; // Timestamp when exercise started
+  duration?: number; // Total seconds for this exercise
 }
 
 // Upcoming Exercise Interface
@@ -35,7 +40,7 @@ export interface WorkoutSession {
   restTimer: {
     currentTime: string;
     isActive: boolean;
-  }
+  };
 }
 
 // Component Props Interface

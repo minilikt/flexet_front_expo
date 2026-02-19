@@ -66,7 +66,7 @@ export default function PremiumStreakCard({ data }: PremiumStreakCardProps) {
           <View className="aspect-square w-[35%]">
             <LinearGradient
               colors={['#0f172a', '#1e293b']}
-              className="relative h-full items-center justify-center rounded-2xl shadow-2xl shadow-blue-500/50 p-2"
+              className="relative h-full items-center justify-center rounded-2xl p-2 shadow-2xl shadow-blue-500/50"
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}>
               {/* Fire Glow */}
@@ -80,7 +80,7 @@ export default function PremiumStreakCard({ data }: PremiumStreakCardProps) {
               </View>
 
               {/* Count - Large Electric Blue */}
-              <Text className="mt-1 text-3xl font-black italic tracking-tighter text-[#0070F0] shadow-blue-500/50">
+              <Text className="mt-1 text-3xl font-black italic tracking-tighter text-primary shadow-blue-500/50">
                 {data.current}
               </Text>
 
@@ -116,7 +116,7 @@ export default function PremiumStreakCard({ data }: PremiumStreakCardProps) {
             {/* Weekly Indicators Container */}
             <LinearGradient
               colors={['#0f172a', '#1e293b']}
-              className="flex-row items-center justify-between rounded-2xl shadow-2xl shadow-blue-500/50 px-3 py-2"
+              className="flex-row items-center justify-between rounded-2xl px-3 py-2 shadow-2xl shadow-blue-500/50"
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}>
               {data.weeklyProgress.map((state, index) => {
@@ -128,7 +128,7 @@ export default function PremiumStreakCard({ data }: PremiumStreakCardProps) {
                     <View
                       className={cn(
                         'h-6 w-6 items-center justify-center rounded-lg',
-                        isActive ? 'bg-[#0070F0] shadow-[0_0_8px_rgba(0,112,240,0.6)]' : 'bg-white'
+                        isActive ? 'bg-primary shadow-[0_0_8px_rgba(0,112,240,0.6)]' : 'bg-white'
                       )}>
                       <Text
                         className={cn(

@@ -2,7 +2,7 @@ import { View, Text, TouchableOpacity } from 'react-native'
 import React from 'react'
 import { Progress } from '../ui/progress';
 
-export default function LastWorkoutCard({title, workoutData, cardPadding, isTablet}: {title: string, workoutData: any, cardPadding: number, isTablet: boolean}) {
+export default function LastWorkoutCard({title, workoutData, cardPadding, isTablet, visible}: {title: string, workoutData: any, cardPadding: number, isTablet: boolean, visible: boolean}) {
   return (
     <View
         className="rounded-2xl bg-background shadow-lg shadow-blue-500/50 elevation-10"
@@ -65,14 +65,16 @@ export default function LastWorkoutCard({title, workoutData, cardPadding, isTabl
             </View>
         </View>
 
-        <TouchableOpacity
-            onPress={() => { console.log('See full summary pressed'); }}
-            className="h-[46px] rounded-[39px] bg-primary items-center justify-center"
-        >
-            <Text className="text-primary-foreground text-[17px] font-bold uppercase tracking-wide">
-            See full summary
-            </Text>
-        </TouchableOpacity>
+        {visible && (
+  <TouchableOpacity
+    onPress={() => { console.log('See full summary pressed'); }}
+    className="h-[46px] rounded-[39px] bg-primary items-center justify-center"
+  >
+    <Text className="text-primary-foreground text-[17px] font-bold uppercase tracking-wide">
+      See full summary
+    </Text>
+  </TouchableOpacity>
+)}
     </View>
   )
 }

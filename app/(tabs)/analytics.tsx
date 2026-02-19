@@ -12,17 +12,14 @@ import { MiniChart } from '../../components/analysis/minichart';
 import { ClockIcon, Target } from 'lucide-react-native';
 import TimeFilterButton from '../../components/analysis/timeFilter.button';
 import { FireIcon } from '../../components/icons';
-import {
-  analyticsService,
-  AnalyticsSummary,
-  ChartData,
-  HeatmapData,
-} from '@/services/analyticsService';
-import { useLocalData } from '@/hooks/useLocalData';
+import { ChartData } from '@/services/analyticsService';
+import { useAnalytics } from '@/hooks/useAnalytics';
 import { ContributionGraph } from '../../components/analysis/ContributionGraph';
-import { Zap } from 'lucide-react-native';
 import { GradientText } from '../../components/ui/GradientText';
 import MetricsSection from '@/components/MetricsSection';
+import TodayActivitySection from '@/components/Home/TodayActivitySection';
+import { mapHomeData } from '@/utils/homeDataMapper';
+import { useAuth } from '@/context/auth';
 
 interface AnalyticsProps {
   className?: string;
@@ -30,6 +27,9 @@ interface AnalyticsProps {
 
 type TimeFilter = 'Week' | 'Month' | 'Year' | 'All';
 type MetricFilter = 'Weight' | 'Calories' | 'Time';
+
+const timeFilters: TimeFilter[] = ['Week', 'Month', 'Year', 'All'];
+const metricFilters: MetricFilter[] = ['Weight', 'Calories', 'Time'];
 
 const getChartConfig = (colorScheme: string, metric: string) => {
   const isDark = colorScheme === 'dark';
@@ -66,58 +66,68 @@ const getChartConfig = (colorScheme: string, metric: string) => {
 };
 
 export default function Analytics({ className }: AnalyticsProps) {
+  const { user: authUser } = useAuth();
   const { colorScheme } = useColorScheme();
-  const { getAnalytics, sync } = useLocalData();
+  const {
+    getLocalSummary,
+    getLocalDistribution,
+    getLocalTrends,
+    getLocalHeatmap,
+    fetchRemoteData,
+  } = useAnalytics();
+
   const isDark = colorScheme === 'dark';
   const [activeTimeFilter, setActiveTimeFilter] = useState<TimeFilter>('Week');
   const [activeMetricFilter, setActiveMetricFilter] = useState<MetricFilter>('Calories');
   const [selectedDataPoint, setSelectedDataPoint] = useState<string | null>(null);
 
-  const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
-  const [trends, setTrends] = useState<ChartData | null>(null);
+  const [summary, setSummary] = useState<any>(null);
+  const [todayData, setTodayData] = useState<any>(null);
+  const [trends, setTrends] = useState<any>(null);
   const [distribution, setDistribution] = useState<{ [key: string]: number }>({});
-  const [heatmapData, setHeatmapData] = useState<HeatmapData[]>([]);
+  const [heatmapData, setHeatmapData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
-
-  const timeFilters: TimeFilter[] = ['Week', 'Month', 'Year', 'All'];
-  const metricFilters: MetricFilter[] = ['Weight', 'Calories', 'Time'];
 
   useEffect(() => {
     const loadAllData = async () => {
       setLoading(true);
       try {
-        // 1. Try Local First
-        const [localSum, localDist, localTrends] = await Promise.all([
-          getAnalytics(`summary_${activeTimeFilter}`),
-          getAnalytics(`muscles_${activeTimeFilter}`),
-          getAnalytics(`trends_${activeMetricFilter}_${activeTimeFilter}`),
+        // 1. Try Local First through hook
+        const [localSum, localDist, localTrends, localHeatmap, localTodaySum] = await Promise.all([
+          getLocalSummary(activeTimeFilter),
+          getLocalDistribution(activeTimeFilter),
+          getLocalTrends(activeMetricFilter, activeTimeFilter),
+          getLocalHeatmap(180),
+          getLocalSummary('Day'),
         ]);
 
         if (localSum) setSummary(localSum);
         if (localDist) setDistribution(localDist);
         if (localTrends) setTrends(localTrends);
+        if (localHeatmap) setHeatmapData(localHeatmap);
+        if (localTodaySum) {
+          setTodayData(mapHomeData(localTodaySum, { user: authUser }));
+        }
 
         if (localSum || localDist || localTrends) {
           setLoading(false);
         }
 
-        // 2. Background Sync
+        // 2. Background Sync through hook
         setIsSyncing(true);
-        await sync();
+        const remoteResult = await fetchRemoteData(activeTimeFilter, activeMetricFilter);
 
-        // 3. Refresh from Remote
-        const [remoteSum, remoteDist, remoteTrends, remoteHeatmap] = await Promise.all([
-          analyticsService.getSummary(activeTimeFilter),
-          analyticsService.getMuscleDistribution(activeTimeFilter),
-          analyticsService.getTrends(activeMetricFilter, activeTimeFilter),
-          analyticsService.getHeatmapData(180),
-        ]);
+        setSummary(remoteResult.summary);
+        setDistribution(remoteResult.distribution);
+        setTrends(remoteResult.trends);
+        setHeatmapData(remoteResult.heatmap);
 
-        setSummary(remoteSum);
-        setDistribution(remoteDist);
-        setTrends(remoteTrends);
-        setHeatmapData(remoteHeatmap);
+        // Refresh today's summary through hook
+        const freshTodaySum = await getLocalSummary('Day');
+        if (freshTodaySum) {
+          setTodayData(mapHomeData(freshTodaySum, { user: authUser }));
+        }
       } catch (err) {
         console.error('Failed to load analytics data:', err);
       } finally {
@@ -127,7 +137,7 @@ export default function Analytics({ className }: AnalyticsProps) {
     };
 
     loadAllData();
-  }, [activeTimeFilter, activeMetricFilter]);
+  }, [activeTimeFilter, activeMetricFilter, authUser?.id]);
 
   const radarChartData = useMemo(() => {
     const total = Object.values(distribution).reduce((acc, v) => acc + v, 0);
@@ -260,13 +270,13 @@ export default function Analytics({ className }: AnalyticsProps) {
           getChartData={getChartData}
           getChartConfig={getChartConfig}
           activeMetricFilter={activeMetricFilter}
-          setActiveMetricFilter={(filter) => setActiveMetricFilter(filter as MetricFilter)}
+          setActiveMetricFilter={(filter: string) => setActiveMetricFilter(filter as MetricFilter)}
           metricFilters={metricFilters}
         />
 
         {/* <BodyParameterChart /> */}
 
-        <Card className="rounded-2xl border border-border bg-card p-4">
+        {/* <Card className="rounded-2xl border border-border bg-card p-4">
           <CardContent className="space-y-6 p-0">
             <View className="items-center">
               <Text className="text-lg font-bold text-foreground">Total Activity</Text>
@@ -313,7 +323,8 @@ export default function Analytics({ className }: AnalyticsProps) {
               </View>
             </View>
           </CardContent>
-        </Card>
+        </Card> */}
+        {todayData && <TodayActivitySection data={todayData.todayActivity} />}
       </View>
     </ScrollView>
   );

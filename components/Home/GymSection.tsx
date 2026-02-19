@@ -17,13 +17,14 @@ interface GymsSectionProps {
 export default function GymsSection({ gyms, onGymPress }: GymsSectionProps) {
   return (
     <View style={{ gap: 16 }}>
-      <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#0070F0' }}>Gyms near you</Text>
+      <Text className="text-primary" style={{ fontSize: 18, fontWeight: 'bold' }}>
+        Gyms near you
+      </Text>
 
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ padding: 16, gap: 16 }}
-      >
+        contentContainerStyle={{ padding: 16, gap: 16 }}>
         {gyms.map((gym) => (
           <GymCard key={gym.id} gym={gym} onPress={() => onGymPress?.(gym.id)} />
         ))}

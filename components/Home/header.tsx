@@ -30,20 +30,17 @@ export default function Header({ user }: HeaderProps) {
   const scale = getScale();
 
   return (
-    <View className="flex-row justify-between items-center px-1">
+    <View className="flex-row items-center justify-between px-1">
       {/* Profile Section */}
-      <View className="flex-row items-center flex-1 mr-4">
+      <View className="mr-4 flex-1 flex-row items-center">
         <Image
           source={{ uri: user.localAvatar || user.avatar }}
-          className="w-12 h-12 rounded-full border-[3px] border-[#0070F0]"
+          className="h-12 w-12 rounded-full border-[3px] border-primary"
         />
         <View className="ml-4 flex-1">
-          <View className="flex-row items-baseline flex-wrap">
-            <Text
-              className="text-foreground font-normal"
-              style={{ fontSize: scale.text }}
-            >
-              Hello{" "}
+          <View className="flex-row flex-wrap items-baseline">
+            <Text className="font-normal text-foreground" style={{ fontSize: scale.text }}>
+              Hello{' '}
             </Text>
             <GradientText
               colors={isDark ? ['#60A5FA', '#34D399'] : ['#2563EB', '#059669']}
@@ -51,15 +48,11 @@ export default function Header({ user }: HeaderProps) {
               style={{ fontSize: scale.text }}
               numberOfLines={1}
               adjustsFontSizeToFit
-              center={false}
-            >
+              center={false}>
               {firstName}
             </GradientText>
           </View>
-          <Text
-            className="text-muted-foreground font-normal"
-            style={{ fontSize: scale.sub }}
-          >
+          <Text className="font-normal text-muted-foreground" style={{ fontSize: scale.sub }}>
             {user.greeting}
           </Text>
         </View>
@@ -70,17 +63,20 @@ export default function Header({ user }: HeaderProps) {
         <Pressable
           style={{ width: scale.icon * 2, height: scale.icon * 2 }}
           onPress={() => router.push('/notifications')}
-          className="items-center justify-center rounded-full bg-white/10 dark:bg-white/5 shadow-sm border border-black/5 dark:border-white/10"
-        >
-          <Bell size={scale.icon} className='text-zinc-900 dark:text-white' />
-          <View className="absolute right-1/4 top-1/4 h-2 w-2 rounded-full bg-[#0070F0] border-2 border-white dark:border-zinc-950" />
+          className="items-center justify-center rounded-full border border-black/5 bg-background border-primary shadow-2xl shadow-primary">
+          <View className="absolute rounded-full shadow-2xl shadow-primary">
+
+          <Bell size={scale.icon} className="text-zinc-900 dark:text-white" />
+          </View>
+          {/* <View className="absolute right-1/4 top-1/4 h-2 w-2 rounded-full border-2 border-primary bg-primary" /> */}
         </Pressable>
         <Pressable
           style={{ width: scale.icon * 2, height: scale.icon * 2 }}
           onPress={() => router.push('/settings')}
-          className="items-center justify-center rounded-full bg-white/10 dark:bg-white/5 shadow-sm border border-black/5 dark:border-white/10"
-        >
-          <Settings size={scale.icon} className='text-zinc-900 dark:text-white' />
+          className="items-center justify-center rounded-full border border-black/5 bg-background border-primary shadow-xl shadow-primary">
+          <View className="absolute  rounded-full p-2 shadow-2xl shadow-primary">
+          <Settings size={scale.icon} className="text-zinc-900 dark:text-white" />
+          </View>
         </Pressable>
       </View>
     </View>

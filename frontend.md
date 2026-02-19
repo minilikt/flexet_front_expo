@@ -1,308 +1,159 @@
-# API Reference
+# Flex API Documentation
 
-Base URL: `http://localhost:5000/api`
+This guide provides an overview of the backend APIs available for the Flex application. It is designed to help frontend developers understand how to interact with the system, what data formats to expect, and how to handle common scenarios.
 
-## 🔐 Authentication (`/auth`)
+## 🔐 Authentication
 
-### Register User
-**POST** `/auth/register`
+All protected endpoints require a Bearer Token. You must include the `Authorization` header in your requests.
 
-Creates a new user account, hashes password, and issues initial tokens.
-
-- **Body**:
-  ```json
-  {
-    "email": "user@example.com",
-    "password": "securePassword123"
-  }
-  ```
-- **Response (201)**:
-  ```json
-  {
-    "message": "User registered successfully",
-    "accessToken": "eyJhb...",
-    "refreshToken": "7f8a..."
-  }
-  ```
-
-### Login
-**POST** `/auth/login`
-
-Authenticates user credentials. Revokes previous refresh tokens (rotation policy).
-
-- **Body**:
-  ```json
-  {
-    "email": "user@example.com",
-    "password": "securePassword123"
-  }
-  ```
-
-### Refresh Token
-**POST** `/auth/refresh`
-
-Exchanges a valid Refresh Token for a new Access Token.
-
-- **Body**: `{ "token": "refresh_token_string" }`
-- **Response (200)**: `{ "accessToken": "new_jwt_string" }`
+**Header Format:**
+`Authorization: Bearer <your_token_here>`
 
 ---
 
-## � User Profile (`/users`)
+### 1. Register User & Generate Plan
 
-### Get Profile
-**GET** `/users/profile`
+Creates a new user account and **automatically generates their first workout plan** based on the provided profile.
 
-Returns the authenticated user's profile data.
+- **Endpoint**: `POST /api/auth/register`
+- **Public**: Yes
+- **Payload**:
 
-- **Headers**: `Authorization: Bearer <token>`
-- **Response (200)**:
-  ```json
-  {
-    "id": "uuid",
-    "email": "user@gmail.com",
-    "age": 25,
-    "gender": "male",
-    "goal": "hypertrophy",
-    "equipment": ["gym"],
-    "createdAt": "2024-..."
-  }
-  ```
+```json
+{
+  "email": "user@example.com",
+  "password": "securePassword123",
+  "name": "John Doe"
+}
+```
 
-### Update Profile
-**PUT** `/users/profile`
+- **Response**: Returns a JWT token and the created user object.
 
-Updates user biometrics and preferences. Used during Onboarding.
+### 2. Login
 
-- **Headers**: `Authorization: Bearer <token>`
-- **Body**:
-  ```json
-  {
-    "age": 25,
-    "gender": "male",
-    "height": 180,
-    "weight": 75,
-    "goal": "muscle_mass",
-    "trainingLevel": "intermediate",
-    "sleepHours": 7.5,
-    "waterIntake": 3,
-    "equipment": ["dumbbells", "bench"],
-    "workoutDays": ["Monday", "Wednesday", "Friday"]
-  }
-  ```
+Authenticates an existing user.
 
----
+- **Endpoint**: `POST /api/auth/login`
+- **Public**: Yes
+- **Payload**:
 
-## �💪 Workout Management (`/workout`)
+```json
+{
+  "email": "user@example.com",
+  "password": "password"
+}
+```
 
-### Generate Plan
-**POST** `/workout/generate`
+- **Response**:
 
-Triggers the **Workout Generator** to create a new multi-week adaptive plan.
-
-- **Headers**: `Authorization: Bearer <token>`
-- **Body**:
-  ```json
-  {
-    "goal": "hypertrophy",          // strength, hypertrophy, endurance
-    "days_per_week": 4,             // 3-6
-    "available_equipment": ["Dumbbells", "Bench"],
-    "exercises_per_day": 6,         // optional (default: 6)
-    "weeks": 4,                     // optional (default: 4)
-    "workoutDays": ["Monday"],      // optional (array of strings)
-    "progressionModel": "LINEAR"    // LINEAR, DOUBLE_PROGRESSION, WAVE
-  }
-  ```
-- **Response (201)**: Returns the created `WorkoutPlan` object with nested sessions.
-
-### Get Active Session
-**GET** `/workout/session`
-
-Fetches the user's currently active session with full nested details.
-
-- **Response (200)**: Full session object or `404` if none active.
-
-### Get My Plans
-**GET** `/workout/plans`
-
-Retrieves all workout plans for the user.
-
-- **Response (200)**: List of plan objects.
-
----
-
-## 📝 Logging & Feedback (`/logs`)
-
-### Submit Session Result
-**POST** `/logs/submit`
-
-Submits data for a completed workout session. **Triggers Reactive Sync**.
-
-- **Body**:
-  ```json
-  {
-    "sessionId": "uuid-string",
-    "durationMinutes": 60,
-    "perceivedDifficulty": 7, // 1-10 (Session RPE)
-    "notes": "Good energy today",
-    "exercises": [
-      {
-        "workoutExerciseId": "uuid-string",
-        "sets": [
-          { "setNumber": 1, "weight": 50, "reps": 10, "rpe": 8 },
-          { "setNumber": 2, "weight": 50, "reps": 9, "rpe": 9 }
-        ],
-        "feedback": { // Optional
-          "preference": "LIKE",
-          "difficulty": 6,
-          "notes": "Felt good"
-        }
-      }
-    ]
-  }
-  ```
-
-### Log Daily Recovery
-**POST** `/logs/recovery`
-
-Logs recovery metrics which influence Deload Logic.
-
-- **Body**:
-  ```json
-  {
-    "readiness": 8,        // 1-10
-    "sleep": 7.5,          // hours
-    "fatigue": 4,          // 1-10 (Systemic)
-    "soreness": 3,         // 1-10
-    "muscleFatigues": [    // Optional specific muscle fatigue
-      { "muscleId": "uuid", "level": 6 }
-    ]
-  }
-  ```
-
----
-
-## 🔍 Data Resources
-
-### Get Exercises
-**GET** `/exercises`
-
-Returns the library of exercises.
-
-- **Query Params**:
-  - `muscleId`: Filter by muscle
-  - `equipmentId`: Filter by equipment
-  - `categoryId`: Filter by category
-  - `search`: String search for name
-  - `limit`: Number of results (default: 50)
-
-### Get Filter Metadata
-**GET** `/exercises/metadata`
-
-Returns lists of muscles, equipment, and categories to populate filter UI.
-
-### Get Performance Trends
-**GET** `/workout/trends`
-
-Returns aggregated stats for visualization (e.g., 1RM progress over time).
-
----
-
-## 📊 Analytics (`/analytics`) [NEW]
-
-### Dashboard Summary
-**GET** `/analytics/summary`
-
-Returns streaks, weekly tonnage, and current goal progress.
-
-### Muscle Distribution
-**GET** `/analytics/muscles`
-
-Returns volume (kg) breakdown per muscle group for radar charts.
-
-### Body Metrics History
-**GET** `/analytics/metrics`
-
-Returns historical body measurements (weight, fat %) for progress charts.
-
-### Log Body Metric
-**POST** `/analytics/metrics`
-
-Logs current physiological data.
-
-- **Body**:
-  ```json
-  {
-    "weight": 75.5,
-    "fatPercentage": 14.2
-  }
-  ```
-
-### Get Recovery Summary
-Returns the user's current recovery status based on sleep, readiness, and fatigue logs.
-
-- **URL**: `/api/analytics/recovery-summary`
-- **Method**: `GET`
-- **Auth Required**: Yes
-
-#### Success Response
-- **Code**: 200 OK
-- **Content**:
 ```json
 {
   "status": "success",
   "data": {
-    "summary": {
-      "readiness": 85,
-      "sleep": 7.5,
-      "soreness": 3,
-      "fatigue": 4,
-      "fatiguedMuscles": ["Quads", "Lower Back"],
-      "recommendedIntensity": "HIGH" // HIGH, MODERATE, LOW, REST
+    "token": "eyJhbGciOiJIUzI1NiIs...",
+    "user": { ... }
+  }
+}
+```
+
+---
+
+## 📅 Workout Plans
+
+### Get Active Plan
+
+Retrieves the currently active workout plan for the authenticated user. This includes the full mesocycle structure (weeks, days, exercises) and the exercise library details.
+
+- **Endpoint**: `GET /api/plans/active`
+- **Auth**: Required
+- **Response Structure**:
+
+```json
+{
+  "status": "success",
+  "data": {
+    "id": "plan_uuid",
+    "startDate": "2026-02-16T...",
+    "endDate": "2026-03-16T...",
+    "planJson": {
+      "input": { ... }, // input parameters used to generate the plan
+      "version": "2",
+      "weeks": [
+        {
+          "week": 1,
+          "sessions": [
+            {
+              "day": 1,
+              "focus": ["Chest", "Triceps"],
+              "exercises": [
+                { "exerciseId": "ex_uuid", "sets": 3, "reps": "8-12", "rpe": 8 }
+              ]
+            }
+          ]
+        }
+      ],
+      "exerciseLibrary": {
+        "ex_uuid": {
+          "name": "Barbell Bench Press",
+          "instructions": ["Step 1...", "Step 2..."],
+          "gifUrl": "http://..."
+        }
+      }
     }
   }
 }
 ```
 
-### Get Exercise History
-Returns a feed of completed exercises, grouped by date.
+> **Frontend Tip**: The `exerciseLibrary` is a dictionary keyed by `exerciseId`. when rendering the weekly sessions, look up the detailed info (name, instructions, media) from this library using the ID found in the session's exercise list.
 
-- **URL**: `/api/analytics/history`
-- **Method**: `GET`
-- **Auth Required**: Yes
-- **Query Params**:
-  - `limit`: Number of items to return (default: 30)
-  - `offset`: Pagination offset (default: 0)
+---
 
-#### Success Response
-- **Code**: 200 OK
-- **Content**:
+## 💪 Workout Sessions
+
+### Complete a Session
+
+Logs a finished workout session to the database. This calculates performance metrics, volume load, and updates the user's progression history.
+
+- **Endpoint**: `POST /api/sessions/complete`
+- **Auth**: Required
+- **Payload**:
+
 ```json
 {
-  "status": "success",
-  "data": {
-    "history": [
-      {
-        "date": "Feb 7",
-        "rawDate": "2026-02-07T14:30:00.000Z",
-        "items": [
-          {
-            "id": "evt_123",
-            "exercise": "Bench Press",
-            "bodyPart": "Chest",
-            "time": "2:30 PM",
-            "sets": 4,
-            "reps": 32,
-            "weight": 85,
-            "metric": "kg",
-            "isPR": true,
-            "prWeight": 85,
-            "calories": 45,
-            "duration": 12
-          }
-        ]
-      }
-    ]
-  }
+  "planId": "current_plan_id",
+  "week": 1,
+  "day": 1,
+  "startedAt": "ISO_DATE_STRING",
+  "completedAt": "ISO_DATE_STRING", // Used to calc duration
+  "notes": "Felt strong today.",
+  "exercises": [
+    {
+      "exerciseId": "ex_uuid",
+      "timeSpentSec": 600, // Optional
+      "sets": [
+        { "setIndex": 0, "weight": 100, "reps": 10, "rpe": 8 },
+        { "setIndex": 1, "weight": 100, "reps": 10, "rpe": 9 }
+      ]
+    }
+  ]
 }
 ```
+
+---
+
+## 🔍 Exercises
+
+### Search Exercises
+
+Simple search endpoint to find exercises by name or category.
+
+- **Endpoint**: `GET /api/exercises?q=squat`
+- **Auth**: Optional (Publicly accessible for now)
+
+---
+
+## 💡 Best Practices
+
+1.  **Fail Gracefully**: If `/api/plans/active` returns 404 or null data, prompt the user to create a new plan (or redirect to a plan generation flow).
+2.  **Offline Handling**: The workout tracker (`workout.js`) currently submits data only when online. For a better UX, consider caching the payload in `localStorage` if the network request fails, and retrying later.
+3.  **Data Sync**: The backend is the source of truth. Always fetch fresh plan data on page load to ensure you have the latest progression adjustments.

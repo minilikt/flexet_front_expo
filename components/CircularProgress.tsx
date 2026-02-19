@@ -34,7 +34,7 @@ interface CircularProgressProps {
 
 export default class CircularProgress extends React.PureComponent<CircularProgressProps> {
   static defaultProps: Partial<CircularProgressProps> = {
-    tintColor: "rgb(59 130 246)",       // Tailwind blue-500
+    tintColor: "#0070f3",       // Tailwind blue-500
     backgroundColor: "rgb(229 231 235)", // Tailwind gray-200
     tintTransparency: true,
     rotation: 90,

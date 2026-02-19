@@ -17,6 +17,7 @@ export {
 
 import { SQLiteProvider } from 'expo-sqlite';
 import { DATABASE_NAME, migrateDbIfNeeded } from '@/services/localDbService';
+import { SyncOverlay } from '@/components/SyncOverlay';
 
 export default function RootLayout() {
   const { colorScheme, setColorScheme } = useColorScheme();
@@ -31,10 +32,10 @@ export default function RootLayout() {
         <ThemeProvider value={NAV_THEME[colorScheme ?? 'light']}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <Stack screenOptions={{ headerShown: false }} />
+          <SyncOverlay />
           <PortalHost />
         </ThemeProvider>
       </AuthProvider>
     </SQLiteProvider>
   );
 }
-

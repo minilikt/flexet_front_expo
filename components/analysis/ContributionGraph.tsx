@@ -1,23 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { View, Dimensions, Pressable } from 'react-native';
+import { View, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import {
-  format,
-  subDays,
-  eachDayOfInterval,
-  isSameDay,
-  startOfWeek,
-  endOfWeek,
-  getDay,
-  addDays,
-  startOfMonth,
-} from 'date-fns';
+import { format, subDays, eachDayOfInterval, endOfWeek } from 'date-fns';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const SQUARE_SIZE = 14;
-const GAP = 4;
-const CONTAINER_PADDING = 40; // Approx padding of the card/screen
+const SQUARE_SIZE = 12;
+const GAP = 3;
 
 interface ContributionGraphProps {
   data: { date: string; count: number }[];
@@ -31,67 +19,52 @@ export const ContributionGraph = ({
   title = 'Activity',
 }: ContributionGraphProps) => {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const { width: windowWidth } = useWindowDimensions();
 
-  // Calculate how many weeks fit
-  const availableWidth = SCREEN_WIDTH - CONTAINER_PADDING;
+  // Dynamic calculation based on available width
+  // Subtracting padding (40 for card p-5, 40 for labels/margins/parents)
+  const containerPadding = 80;
+  const availableWidth = windowWidth - containerPadding;
   const weekWidth = SQUARE_SIZE + GAP;
-  const numWeeks = Math.floor(availableWidth / weekWidth);
-  const daysToDisplay = numWeeks * 7;
+  const dynamicNumWeeks = Math.floor(availableWidth / weekWidth);
 
   const { weeks, monthLabels } = useMemo(() => {
+    // Show either dynamic amount or at least 12 weeks with scrolling
+    const activeNumWeeks = Math.max(dynamicNumWeeks, 12);
     const endDate = new Date();
-    const startDate = subDays(endDate, daysToDisplay - 1);
+    // Move to end of current week (Saturday)
+    const gridEnd = endOfWeek(endDate);
+    const gridStart = subDays(gridEnd, activeNumWeeks * 7 - 1);
 
-    // Ensure start date aligns to start of week (Sunday) for cleaner grid if possible,
-    // or just pad the first week.
-    // GitHub style: Rows are days (Mon-Sun or Sun-Sat), Columns are weeks.
-
-    const allDays = eachDayOfInterval({ start: startDate, end: endDate });
+    const allDays = eachDayOfInterval({ start: gridStart, end: gridEnd });
     const weeksArray: Date[][] = [];
     let currentWeek: Date[] = [];
-    const months: { label: string; x: number }[] = [];
-
-    // Pad start if needed (if startDate is not Sunday)
-    // 0 = Sunday, 1 = Monday, ...
-    const startDay = getDay(startDate);
-    if (startDay > 0) {
-      for (let i = 0; i < startDay; i++) {
-        // specific logic: passing null or a "padding" marker
-        // but since we want actual dates, maybe we just handle visual padding?
-        // Easier: Let's actually start the *grid* logic from a date that effectively starts a week column,
-        // even if it's before our "display" window, or just accept partial first week.
-        // Partial first week is standard.
-      }
-    }
+    const months: { label: string; weekIndex: number }[] = [];
 
     allDays.forEach((date, index) => {
-      // Check for month label (if first day of month or first visible day of month)
+      // Month labels (if first of month or first day in display)
       if (date.getDate() === 1 || index === 0) {
-        // Simplified month label logic: Just label roughly where it starts
-        // We'll calculate positions based on week index
-        const currentWeekIndex = weeksArray.length;
-        // Avoid duplicate labels for same month if it started just before
         const label = format(date, 'MMM');
+        const weekIndex = Math.floor(index / 7);
         if (months.length === 0 || months[months.length - 1].label !== label) {
-          months.push({ label, x: currentWeekIndex * weekWidth });
+          months.push({ label, weekIndex });
         }
       }
 
       currentWeek.push(date);
-      if (getDay(date) === 6 || index === allDays.length - 1) {
-        // Saturday or last day
+      if (currentWeek.length === 7) {
         weeksArray.push(currentWeek);
         currentWeek = [];
       }
     });
 
     return { weeks: weeksArray, monthLabels: months };
-  }, [daysToDisplay, weekWidth, data]); // Added data dependency just in case, though logically independent
+  }, [dynamicNumWeeks]);
 
   const getIntensity = (count: number) => {
-    if (count === 0) return 'bg-muted';
-    if (count < 2) return 'bg-primary/30';
-    if (count < 4) return 'bg-primary/50';
+    if (count === 0) return 'bg-zinc-100 dark:bg-zinc-800';
+    if (count < 2) return 'bg-primary/20';
+    if (count < 4) return 'bg-primary/40';
     if (count < 6) return 'bg-primary/70';
     return 'bg-primary';
   };
@@ -108,60 +81,94 @@ export const ContributionGraph = ({
     return { date: selectedDate, count };
   }, [selectedDate, data]);
 
+  const DAY_LABELS = ['', 'Mon', '', 'Wed', '', 'Fri', ''];
+
   return (
-    <View className={cn('space-y-4', className)}>
-      <View className="mb-4 flex-row items-center justify-between">
+    <View className={cn('rounded-3xl border border-border bg-card p-5', className)}>
+      <View className="mb-6 flex-row items-center justify-between">
         <View>
           <Text className="text-lg font-bold text-foreground">{title}</Text>
           <Text className="text-xs text-muted-foreground">
             {selectedDayData
-              ? `${format(new Date(selectedDayData.date), 'MMM d, yyyy')}: ${selectedDayData.count} activities`
-              : `${numWeeks} weeks history`}
+              ? `${format(new Date(selectedDayData.date), 'MMMM d, yyyy')}: ${selectedDayData.count} workouts`
+              : 'Daily consistency'}
           </Text>
-        </View>
-        {/* Legend */}
-        <View className="flex-row items-center gap-1">
-          <View className="h-2.5 w-2.5 rounded-[2px] bg-muted" />
-          <View className="h-2.5 w-2.5 rounded-[2px] bg-primary/50" />
-          <View className="h-2.5 w-2.5 rounded-[2px] bg-primary" />
         </View>
       </View>
 
-      <View>
-        {/* Month Labels - Absolute or aligned? complex with flex. 
-                    Let's just skip complex alignment for now and trust flex gap. 
-                    Or use a separate scrollview? No, simple view.
-                */}
-
-        <View className="flex-row gap-1" style={{ gap: GAP }}>
-          {weeks.map((week, weekIndex) => (
-            <View key={weekIndex} className="gap-1" style={{ gap: GAP }}>
-              {/* Top padding for partial start week */}
-              {weekIndex === 0 &&
-                week.length < 7 &&
-                Array.from({ length: 7 - week.length }).map((_, i) => (
-                  <View key={`pad-${i}`} style={{ width: SQUARE_SIZE, height: SQUARE_SIZE }} />
-                ))}
-
-              {week.map((date) => {
-                const { dateStr, count } = getDayData(date);
-                const isSelected = selectedDate === dateStr;
-                return (
-                  <Pressable
-                    key={dateStr}
-                    onPress={() => setSelectedDate(dateStr)}
-                    style={{ width: SQUARE_SIZE, height: SQUARE_SIZE }}
-                    className={cn(
-                      'rounded-[2px]',
-                      getIntensity(count),
-                      isSelected && 'border-[1.5px] border-foreground'
-                    )}
-                  />
-                );
-              })}
-            </View>
+      <View className="flex-row">
+        {/* Day Labels */}
+        <View className="mr-2 justify-between py-1" style={{ height: 7 * (SQUARE_SIZE + GAP) }}>
+          {DAY_LABELS.map((label, i) => (
+            <Text
+              key={i}
+              className="text-[10px] uppercase text-muted-foreground"
+              style={{ height: SQUARE_SIZE }}>
+              {label}
+            </Text>
           ))}
         </View>
+
+        <View className="flex-1">
+          {/* Month Labels */}
+          <View className="mb-2 h-4 flex-row">
+            {monthLabels.map((m, i) => (
+              <View
+                key={i}
+                style={{
+                  position: 'absolute',
+                  left: m.weekIndex * (SQUARE_SIZE + GAP),
+                }}>
+                <Text className="text-[10px] font-medium text-muted-foreground">{m.label}</Text>
+              </View>
+            ))}
+          </View>
+
+          {/* Grid */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} bounces={false}>
+            <View className="flex-row" style={{ gap: GAP }}>
+              {weeks.map((week, weekIndex) => (
+                <View key={weekIndex} style={{ gap: GAP }}>
+                  {week.map((date) => {
+                    const { dateStr, count } = getDayData(date);
+                    const isSelected = selectedDate === dateStr;
+                    const isFuture = date > new Date();
+
+                    return (
+                      <Pressable
+                        key={dateStr}
+                        onPress={() => setSelectedDate(dateStr)}
+                        disabled={isFuture}
+                        style={{
+                          width: SQUARE_SIZE,
+                          height: SQUARE_SIZE,
+                        }}
+                        className={cn(
+                          'rounded-[3px]',
+                          isFuture ? 'bg-transparent' : getIntensity(count),
+                          isSelected && 'ring-2 ring-primary ring-offset-1 ring-offset-card'
+                        )}
+                      />
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+        </View>
+      </View>
+
+      {/* Legend */}
+      <View className="mt-4 flex-row items-center justify-end gap-2">
+        <Text className="text-[10px] text-muted-foreground">Less</Text>
+        <View className="flex-row" style={{ gap: 2 }}>
+          <View className="h-2 w-2 rounded-[1px] bg-zinc-100 dark:bg-zinc-800" />
+          <View className="h-2 w-2 rounded-[1px] bg-primary/20" />
+          <View className="h-2 w-2 rounded-[1px] bg-primary/40" />
+          <View className="h-2 w-2 rounded-[1px] bg-primary/70" />
+          <View className="h-2 w-2 rounded-[1px] bg-primary" />
+        </View>
+        <Text className="text-[10px] text-muted-foreground">More</Text>
       </View>
     </View>
   );

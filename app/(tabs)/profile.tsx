@@ -9,7 +9,16 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Link } from 'expo-router';
-import { Bell, Settings, Edit, Database, Dumbbell, Clock, Calendar, Trophy } from 'lucide-react-native';
+import {
+  Bell,
+  Settings,
+  Edit,
+  Database,
+  Dumbbell,
+  Clock,
+  Calendar,
+  Trophy,
+} from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { useFocusEffect } from 'expo-router';
 import { Text } from '@/components/ui/text';
@@ -21,8 +30,11 @@ import BestOfList from '@/components/Bestof';
 
 const { width } = Dimensions.get('window');
 
+import { useSQLiteContext } from 'expo-sqlite';
+
 export default function ProfileScreen() {
   const { width: screenWidth } = useWindowDimensions();
+  const db = useSQLiteContext();
   const { user } = useAuth();
   const isTablet = screenWidth > 768;
   const containerPadding = isTablet ? 'px-12' : 'px-8';
@@ -34,14 +46,14 @@ export default function ProfileScreen() {
 
   const loadData = React.useCallback(async () => {
     try {
-      const data = await analyticsService.getProfileSummary();
+      const data = await analyticsService.getProfileSummary(db);
       setSummary(data);
     } catch (error) {
       console.error('Failed to load profile summary:', error);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [db]);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -52,16 +64,28 @@ export default function ProfileScreen() {
   const iconColor = '#0070f3'; // Closest to hsl(212 100% 47%)
 
   const completedStats = [
-    { icon: <Dumbbell size={24} color={iconColor} />, number: summary?.stats.totalExercises || '0', label: 'Exercises' },
-    { icon: <Clock size={24} color={iconColor} />, number: summary?.stats.totalHours || '0', label: 'Hours' },
-    { icon: <Calendar size={24} color={iconColor} />, number: summary?.stats.totalWorkouts || '0', label: 'Days' },
+    {
+      icon: <Dumbbell size={24} color={iconColor} />,
+      number: summary?.stats.totalExercises || '0',
+      label: 'Exercises',
+    },
+    {
+      icon: <Clock size={24} color={iconColor} />,
+      number: summary?.stats.totalHours || '0',
+      label: 'Hours',
+    },
+    {
+      icon: <Calendar size={24} color={iconColor} />,
+      number: summary?.stats.totalWorkouts || '0',
+      label: 'Days',
+    },
   ];
 
   const bestOf = summary?.bestOf || [];
 
   return (
     <View className="flex-1 bg-background">
-      <StatusBar barStyle={isDarkMode ? "light-content" : "dark-content"} />
+      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
 
       <ScrollView
         className={`flex-1 ${containerPadding}`}
@@ -70,16 +94,14 @@ export default function ProfileScreen() {
           paddingBottom: 100,
           maxWidth: isTablet ? 600 : '100%',
           alignSelf: 'center',
-          width: '100%'
+          width: '100%',
         }}
-        showsVerticalScrollIndicator={false}
-      >
+        showsVerticalScrollIndicator={false}>
         {/* Header */}
-        <View className="items-center mb-8">
+        <View className="mb-8 items-center">
           <GradientText
-            className="text-3xl font-bold text-center mb-8"
-            colors={isDarkMode ? ['#60A5FA', '#34D399'] : ['#2563EB', '#059669']}
-          >
+            className="mb-8 text-center text-3xl font-bold"
+            colors={isDarkMode ? ['#60A5FA', '#34D399'] : ['#2563EB', '#059669']}>
             Profile
           </GradientText>
 
@@ -89,62 +111,56 @@ export default function ProfileScreen() {
               source={{
                 uri: user?.localAvatar || user?.avatar,
               }}
-
-              className="w-16 h-16 rounded-full "
+              className="h-16 w-16 rounded-full"
               style={{ width: 69, height: 69 }}
             />
           </View>
 
           {/* User Info */}
-          <View className="items-center mb-6">
-            <Text className="text-2xl font-bold mb-1 text-foreground">
+          <View className="mb-6 items-center">
+            <Text className="mb-1 text-2xl font-bold text-foreground">
               {user?.name || 'Abebe Kebede'}
             </Text>
             <Text className="text-sm text-muted-foreground">{user?.email || 'Amos'}</Text>
           </View>
 
           {/* Action Buttons */}
-          <View className="flex-row justify-center items-center mb-8 gap-4">
+          <View className="mb-8 flex-row items-center justify-center gap-4">
             <Link href="/notifications" asChild>
-              <TouchableOpacity
-                className="w-12 h-12 rounded-full items-center justify-center bg-primary"
-              >
+              <TouchableOpacity className="h-12 w-12 items-center justify-center rounded-full bg-primary">
                 <Bell size={20} className="text-primary-foreground" />
               </TouchableOpacity>
             </Link>
 
             <Link href="/settings" asChild>
-              <TouchableOpacity
-                className="w-12 h-12 rounded-full items-center justify-center bg-primary"
-              >
+              <TouchableOpacity className="h-12 w-12 items-center justify-center rounded-full bg-primary">
                 <Settings size={20} className="text-primary-foreground" />
               </TouchableOpacity>
             </Link>
 
-
             <Link href="/edit-profile" asChild>
-              <TouchableOpacity
-                className="w-12 h-12 rounded-full items-center justify-center bg-primary"
-              >
+              <TouchableOpacity className="h-12 w-12 items-center justify-center rounded-full bg-primary">
                 <Edit size={20} className="text-primary-foreground" />
               </TouchableOpacity>
             </Link>
           </View>
-
         </View>
 
         {/* Stats Card */}
-        <ProfileStat bmi={summary?.stats.bmi ?? 0} bmiStatus={summary?.stats.bmiStatus ?? 'N/A'} goalWeight={summary?.stats.goalWeight ?? 0} currentStreak={summary?.stats.currentStreak ?? 0} /> 
+        <ProfileStat
+          bmi={summary?.stats.bmi ?? 0}
+          bmiStatus={summary?.stats.bmiStatus ?? 'N/A'}
+          goalWeight={summary?.stats.goalWeight ?? 0}
+          currentStreak={summary?.stats.currentStreak ?? 0}
+        />
 
         {/* Completed Section */}
         <View className="mb-8">
-          <Text className="text-xl font-bold text-center mb-6 text-foreground">
-            Completed
-          </Text>
+          <Text className="mb-6 text-center text-xl font-bold text-foreground">Completed</Text>
 
-          <View className="flex-row justify-center items-center">
+          <View className="flex-row items-center justify-center">
             {completedStats.map((stat, index) => (
-              <View key={index} className="items-center mx-4">
+              <View key={index} className="mx-4 items-center">
                 <View className="mb-1">{stat.icon}</View>
                 <Text className="text-xs font-bold text-foreground">
                   {stat.number} {stat.label}

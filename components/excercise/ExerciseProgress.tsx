@@ -11,23 +11,24 @@ interface ExerciseProgressProps {
   isTablet?: boolean;
 }
 
-const ExerciseProgress: React.FC<ExerciseProgressProps> = React.memo(({ exercise, isTablet = false }) => {
-
-  return (
-    <View className="items-center gap-9 px-4">
-      <View className="flex-row items-center justify-between w-full">
-        <View className="flex-row items-center gap-4">
-          <View>
-            <Text className={cn("font-bold text-muted-foreground", isTablet ? "text-sm" : "text-xs")}>
-              {exercise.completedSets}/{exercise.totalSets} Done
-            </Text>
-            <Text className={cn("font-bold text-white", isTablet ? "text-xl" : "text-lg")}>
-              {exercise.name}
-            </Text>
+const ExerciseProgress: React.FC<ExerciseProgressProps> = React.memo(
+  ({ exercise, isTablet = false }) => {
+    return (
+      <View className="items-center gap-9 px-4">
+        <View className="w-full flex-row items-center justify-between">
+          <View className="flex-row items-center gap-4">
+            <View>
+              <Text
+                className={cn('font-bold text-muted-foreground', isTablet ? 'text-sm' : 'text-xs')}>
+                {exercise.completedSets}/{exercise.totalSets} Done
+              </Text>
+              <Text className={cn('font-bold text-white', isTablet ? 'text-xl' : 'text-lg')}>
+                {exercise.name}
+              </Text>
+            </View>
           </View>
-        </View>
 
-        <TouchableOpacity
+          {/* <TouchableOpacity
           className="w-12 h-12 rounded-full items-center justify-center bg-primary"
           accessible
           accessibilityLabel="Mark exercise as complete"
@@ -37,12 +38,13 @@ const ExerciseProgress: React.FC<ExerciseProgressProps> = React.memo(({ exercise
             <Rect x="0.8" y="0.95" width="21.69" height="21.69" rx="10.84" fill="#2563eb" />
             <Path d="M7 11L9 13L15 7" stroke="white" strokeWidth="2" strokeLinecap="round" />
           </Svg>
-        </TouchableOpacity>
-      </View>
+        </TouchableOpacity> */}
+        </View>
 
-      <ExerciseImage uri={exercise.image} isTablet={isTablet} />
-    </View>
-  );
-});
+        <ExerciseImage uri={exercise.image} isTablet={isTablet} />
+      </View>
+    );
+  }
+);
 
 export default ExerciseProgress;

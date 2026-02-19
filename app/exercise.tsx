@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { View, ActivityIndicator, Alert } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { formatTime } from '@/lib/utils';
@@ -7,23 +8,44 @@ import { WorkoutSession, ExerciseData, ExerciseSet } from '@/types';
 import ExerciseScreen from '@/components/excercise/ExerciseScreen';
 import { useAuth } from '@/context/auth';
 import { useLocalData } from '@/hooks/useLocalData';
-import { mapWorkoutSession } from '@/utils/workoutMapper';
+import { localDbService } from '@/services/localDbService';
+import {
+  mapWorkoutSession,
+  mapWorkoutSessionWithProgress,
+  mapLocalSessionToWorkout,
+} from '@/utils/workoutMapper';
 import { logService } from '@/services/logService';
 import { workoutService } from '@/services/workoutService';
 import api from '@/lib/api';
 import { Text } from '@/components/ui/text';
 import { TouchableOpacity } from 'react-native';
+import { getNextMidnight, isPausedWorkoutExpired } from '@/utils/workoutPauseHelper';
+import { debounce } from '@/utils/debounce';
 
 export default function ExercisePage() {
   const { user } = useAuth();
-  const { getActiveSession, sync } = useLocalData();
+  const db = useSQLiteContext();
+  const {
+    getActiveSession,
+    sync,
+    getPausedWorkout,
+    savePausedWorkout,
+    clearPausedWorkout,
+    getActiveWorkoutSession,
+    saveActiveWorkoutSession,
+    clearActiveWorkoutSession,
+    getNextWorkoutSession,
+  } = useLocalData();
   const [workoutSeconds, setWorkoutSeconds] = useState(0);
   const [restSeconds, setRestSeconds] = useState(60);
   const [session, setSession] = useState<WorkoutSession | null>(null);
+  const [rawSession, setRawSession] = useState<any>(null);
   const [status, setStatus] = useState<Record<string, 'finished' | 'unfinished'>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [diag, setDiag] = useState<any>({ local: 'pending', sync: 'pending', api: 'pending' });
+  const [currentExerciseIndex, setCurrentExerciseIndex] = useState(0);
+  const [completedExerciseIds, setCompletedExerciseIds] = useState<string[]>([]);
 
   // Accuracy Tracking
   const [sessionLogs, setSessionLogs] = useState<any[]>([]);
@@ -31,107 +53,251 @@ export default function ExercisePage() {
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Restore paused workout if exists
+  const restorePausedWorkout = useCallback(async () => {
+    try {
+      const paused = await getPausedWorkout();
+
+      if (!paused) return null;
+
+      // Check expiration
+      if (isPausedWorkoutExpired(paused.expiresAt)) {
+        console.log('[Exercise] Paused workout expired, clearing...');
+        await clearPausedWorkout();
+        return null;
+      }
+
+      // Restore state
+      const state = paused.workoutState;
+
+      // Use progress-aware mapper to filter out completed exercises
+      const completedIds = state.completedExerciseIds || [];
+      const currentExId = state.currentExerciseId || paused.session.exercises?.[0]?.id;
+      const savedSets = session?.currentExercise?.sets || state.currentExerciseSets;
+
+      const mappedSession = mapWorkoutSessionWithProgress(
+        paused.session,
+        completedIds,
+        currentExId,
+        savedSets
+      );
+
+      if (mappedSession) {
+        setSession(mappedSession);
+        setWorkoutSeconds(state.workoutSeconds || 0);
+        setRestSeconds(state.restSeconds || 60);
+        setStatus(state.status || {});
+        setSessionLogs(state.sessionLogs || []);
+        setStartTime(state.startTime || null);
+        setCurrentExerciseIndex(state.currentExerciseIndex || 0);
+        setCompletedExerciseIds(completedIds);
+
+        console.log('[Exercise] Restored paused workout from', paused.pausedAt);
+        console.log('[Exercise] Completed exercises:', completedIds);
+        console.log('[Exercise] Current exercise:', mappedSession.currentExercise.name);
+        Alert.alert('Workout Resumed', 'Continuing from where you left off.');
+        return state;
+      }
+    } catch (error) {
+      console.error('[Exercise] Failed to restore paused workout:', error);
+    }
+    return null;
+  }, [getPausedWorkout, clearPausedWorkout]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     const d = {
       local: 'searching',
       sync: 'pending',
       api: 'pending',
-      ping: 'pending',
-      routeTest: 'pending',
-      error: null
+      paused: 'checking',
+      error: null,
     };
     setDiag(d);
 
     try {
-      // 0. Connection Ping
-      try {
-        const pingRes = await api.get('/yo');
-        d.ping = pingRes.data.message || 'Connected';
-      } catch (e: any) {
-        d.ping = 'Failed: ' + (e.response?.status || e.message);
-      }
-      setDiag({ ...d });
+      // 1. Check for active local session first (Truly Local-First)
+      const activeLocal = await getActiveWorkoutSession();
+      if (activeLocal) {
+        console.log('[Exercise] Found active local session, resuming...');
+        const state = activeLocal.workoutState;
 
-      // 0.1 Route Test
-      try {
-        const testRes = await api.get('/workout/test');
-        d.routeTest = testRes.data.message || 'Route OK';
-      } catch (e: any) {
-        d.routeTest = 'Failed: ' + (e.response?.status || e.message);
-      }
-      setDiag({ ...d });
+        // Check if saved session is already mapped UI object or raw data
+        const savedSession = activeLocal.session;
+        const isAlreadyMapped = !!savedSession.currentExercise;
 
-      // 1. Load Local
-      const local = await getActiveSession();
-      if (local) {
-        const mapped = mapWorkoutSession(local);
-        if (mapped) {
-          setSession(mapped);
-          setDiag({ ...d, local: 'found' });
+        let mappedSession: WorkoutSession | null = null;
+
+        if (isAlreadyMapped) {
+          console.log('[Exercise] Active session is already mapped UI object, using as-is');
+          mappedSession = savedSession;
+          // IMPORTANT: If we only have the mapped version, we still need to find
+          // a way to keep track of the exerciseIds for future auto-saves.
+          // For now, we'll try to find exercise metadata if missing.
+        } else {
+          console.log('[Exercise] Active session is raw data, mapping with progress...');
+          mappedSession = mapWorkoutSessionWithProgress(
+            savedSession,
+            state.completedExerciseIds || [],
+            state.currentExerciseId,
+            state.currentExerciseSets
+          );
+        }
+
+        if (mappedSession) {
+          setSession(mappedSession);
+          // Always try to keep the raw session if we can.
+          // If it was already mapped, 'activeLocal.rawSession' might be null,
+          // but 'activeLocal.session' would then be the mapped version.
+          setRawSession(activeLocal.rawSession || (!isAlreadyMapped ? savedSession : null));
+          setWorkoutSeconds(state.workoutSeconds || 0);
+          setRestSeconds(state.restSeconds || 60);
+          setStatus(state.status || {});
+          setSessionLogs(state.sessionLogs || []);
+          setStartTime(state.startTime || null);
+          setCurrentExerciseIndex(state.currentExerciseIndex || 0);
+          setCompletedExerciseIds(state.completedExerciseIds || []);
+
+          d.local = 'restored (active_local)';
+          setDiag({ ...d });
           setLoading(false);
-          // Still sync in background
-          sync().catch(console.error);
           return;
         }
       }
-      d.local = 'empty';
-      setDiag({ ...d });
 
-      // 2. Sync
-      d.sync = 'syncing';
-      setDiag({ ...d });
+      // 2. No local session, fallback to old paused_workout (Compatibility)
+      const restored = await restorePausedWorkout();
+      if (restored) {
+        d.paused = 'restored';
+        setDiag({ ...d });
+        setLoading(false);
+        return;
+      }
+
+      // 3. No local active session, try to get "Today's Workout" from Local Plan (NEW)
+      console.log("[Exercise] Checking for today's workout from local plans...");
+      const localDaily = await getNextWorkoutSession();
+      if (localDaily) {
+        console.log("[Exercise] Found today's workout in local plan:", localDaily.day);
+        const mapped = mapLocalSessionToWorkout(localDaily, localDaily.exerciseLibrary);
+        if (mapped) {
+          setSession(mapped);
+          setRawSession(localDaily);
+
+          // Initialize active session
+          const initialState = {
+            id: `active_${localDaily.id || 'day' + localDaily.day}`,
+            sessionId: localDaily.id || `day${localDaily.day}`,
+            session: localDaily,
+            workoutState: {
+              workoutSeconds: 0,
+              restSeconds: 60,
+              status: {},
+              sessionLogs: [],
+              startTime: Date.now(),
+              currentExerciseIndex: 0,
+              completedExerciseIds: [],
+              currentExerciseId: mapped.currentExercise.id,
+              currentExerciseSets: mapped.currentExercise.sets.map((s, idx) =>
+                idx === 0 ? { ...s, startTime: Date.now() } : s
+              ),
+            },
+          };
+
+          await saveActiveWorkoutSession(initialState);
+          d.local = `found (daily_${localDaily.day})`;
+          setDiag({ ...d });
+          setLoading(false);
+          return;
+        }
+      }
+
+      // 4. No local or paused workout, fetch from backend (First Time Start)
+      console.log('[Exercise] No local session found, syncing from backend...');
       await sync();
-      d.sync = 'done';
-      setDiag({ ...d });
 
-      // 3. Retry Local after sync
       const remote = await getActiveSession();
       if (remote) {
         const mapped = mapWorkoutSession(remote);
         if (mapped) {
           setSession(mapped);
-          d.local = 'found (after sync)';
+          setRawSession(remote);
+
+          // CRITICAL: Save to active_workout_session immediately so next time we load from local
+          const initialState = {
+            id: `active_${remote.id}`,
+            sessionId: remote.id,
+            session: remote,
+            workoutState: {
+              workoutSeconds: 0,
+              restSeconds: 60,
+              status: {},
+              sessionLogs: [],
+              startTime: Date.now(),
+              currentExerciseIndex: 0,
+              completedExerciseIds: [],
+              currentExerciseId: mapped.currentExercise.id,
+              currentExerciseSets: mapped.currentExercise.sets.map((s, idx) =>
+                idx === 0 ? { ...s, startTime: Date.now() } : s
+              ),
+            },
+          };
+          // Update mapped session too
+          mapped.currentExercise.startTime = Date.now();
+          mapped.currentExercise.sets[0].startTime = Date.now();
+
+          await saveActiveWorkoutSession(initialState);
+
+          d.local = 'found (initial fetch)';
           setDiag({ ...d });
           setLoading(false);
           return;
         }
       }
 
-      // 4. API Direct Fallback
-      d.api = 'checking /workout/session ...';
-      setDiag({ ...d });
-
-      let apiRes;
-      try {
-        apiRes = await workoutService.getActiveSession();
-      } catch (e: any) {
-        d.api = `Session 404, trying active-session... (${e.message})`;
-        setDiag({ ...d });
-        // Bruteforce fallback to alternative route
-        const altRes = await api.get('/workout/active-session');
-        apiRes = altRes.data;
-      }
-
+      // 4. Final API Fallback
+      const apiRes = await workoutService.getActiveSession();
       if (apiRes && apiRes.success && apiRes.data.session) {
         const mapped = mapWorkoutSession(apiRes.data.session);
         if (mapped) {
           setSession(mapped);
-          d.api = 'found (fallback worked)';
-          setDiag({ ...d });
+          // Also save here
+          await saveActiveWorkoutSession({
+            id: `active_${apiRes.data.session.id}`,
+            sessionId: apiRes.data.session.id,
+            session: apiRes.data.session,
+            workoutState: {
+              workoutSeconds: 0,
+              restSeconds: 60,
+              status: {},
+              sessionLogs: [],
+              startTime: Date.now(),
+              currentExerciseIndex: 0,
+              completedExerciseIds: [],
+              currentExerciseId: mapped.currentExercise.id,
+              currentExerciseSets: mapped.currentExercise.sets.map((s, idx) =>
+                idx === 0 ? { ...s, startTime: Date.now() } : s
+              ),
+            },
+          });
+          // Update local state too
+          mapped.currentExercise.startTime = Date.now();
+          mapped.currentExercise.sets[0].startTime = Date.now();
         }
-      } else {
-        d.api = (apiRes && apiRes.message) || 'No session found in plan';
-        setDiag({ ...d });
       }
-
     } catch (error: any) {
       console.error('Failed to load exercise session:', error);
       setDiag({ ...d, error: error.message });
     } finally {
       setLoading(false);
     }
-  }, [getActiveSession, sync, session]);
+  }, [
+    getActiveWorkoutSession,
+    getActiveSession,
+    sync,
+    restorePausedWorkout,
+    saveActiveWorkoutSession,
+  ]);
 
   useEffect(() => {
     loadData();
@@ -141,22 +307,133 @@ export default function ExercisePage() {
     router.back();
   }, []);
 
+  // Auto-save workout progress
+  const autoSaveWorkout = useCallback(async () => {
+    if (!session) return;
+
+    try {
+      const activeState = {
+        id: `active_${session.id}`,
+        sessionId: session.id,
+        session: session, // This is the mapped session (UI state)
+        rawSession: rawSession, // This is the original raw data (for re-hydration)
+        workoutState: {
+          workoutSeconds,
+          restSeconds,
+          status,
+          sessionLogs,
+          startTime,
+          currentExerciseIndex,
+          completedExerciseIds,
+          currentExerciseId: session.currentExercise.id,
+          currentExerciseSets: session.currentExercise.sets,
+          isAutoSave: true,
+        },
+      };
+
+      await saveActiveWorkoutSession(activeState);
+      console.log('[AutoSave] Active session updated locally');
+    } catch (error) {
+      console.error('[AutoSave] Failed to save active session:', error);
+    }
+  }, [
+    session,
+    workoutSeconds,
+    restSeconds,
+    status,
+    sessionLogs,
+    startTime,
+    currentExerciseIndex,
+    completedExerciseIds,
+    saveActiveWorkoutSession,
+    rawSession,
+  ]);
+
+  // Debounced auto-save (500ms delay)
+  const debouncedAutoSave = useMemo(() => debounce(autoSaveWorkout, 500), [autoSaveWorkout]);
+
+  const handlePause = useCallback(async () => {
+    if (!session) return;
+
+    // Cancel any pending auto-saves to prevent race conditions
+    debouncedAutoSave.cancel();
+
+    setSaving(true);
+    try {
+      const activeState = {
+        id: `active_${session.id}`,
+        sessionId: session.id,
+        session: session,
+        rawSession: rawSession,
+        workoutState: {
+          workoutSeconds,
+          restSeconds,
+          status,
+          sessionLogs,
+          startTime,
+          currentExerciseIndex,
+          completedExerciseIds,
+          currentExerciseId: session.currentExercise.id,
+          currentExerciseSets: session.currentExercise.sets,
+          isAutoSave: false, // Flag as manual pause
+        },
+      };
+
+      await saveActiveWorkoutSession(activeState);
+
+      // Navigate immediately without blocking alert
+      router.replace('/workout');
+    } catch (error) {
+      console.error('Failed to pause workout', error);
+      Alert.alert('Error', 'Failed to pause workout. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }, [
+    session,
+    workoutSeconds,
+    restSeconds,
+    status,
+    sessionLogs,
+    startTime,
+    currentExerciseIndex,
+    completedExerciseIds,
+    saveActiveWorkoutSession,
+    rawSession,
+    debouncedAutoSave,
+  ]);
+
   const handleFinish = useCallback(async () => {
-    if (!user || !session) return;
+    if (!user || !session || !db) return; // Note: db is from useSQLiteContext
+
+    // Cancel any pending auto-saves
+    debouncedAutoSave.cancel();
+
     setSaving(true);
     try {
       const finishTime = Date.now();
-      const finalDuration = startTime ? Math.max(1, Math.floor((finishTime - startTime) / 60000)) : Math.floor(workoutSeconds / 60);
+      const finalDuration = startTime
+        ? Math.max(1, Math.floor((finishTime - startTime) / 60000))
+        : Math.floor(workoutSeconds / 60);
 
       // Collect current exercise
       const currentLog = {
         workoutExerciseId: session.currentExercise.id,
+        duration:
+          session.currentExercise.duration ||
+          (session.currentExercise.startTime
+            ? Math.round((Date.now() - session.currentExercise.startTime) / 1000)
+            : 0),
         sets: session.currentExercise.sets.map((s, i) => ({
           setNumber: i + 1,
           weight: s.weight,
           reps: s.reps,
-          isPR: false
-        }))
+          isPR: false,
+          duration:
+            s.duration ||
+            (s.startTime && s.isCompleted ? Math.round((Date.now() - s.startTime) / 1000) : 0),
+          restDuration: s.restDuration,
+        })),
       };
 
       const payload = {
@@ -164,190 +441,267 @@ export default function ExercisePage() {
         durationMinutes: finalDuration,
         perceivedDifficulty: 7,
         notes: `Completed via mobile app. Active duration: ${finalDuration}m`,
-        exercises: [...sessionLogs, currentLog]
+        exercises: [...sessionLogs, currentLog].map((ex) => ({
+          ...ex,
+          duration: ex.duration || 0, // Ensure duration is sent if tracked
+        })),
       };
 
-      await logService.submitSession(payload);
+      // 1. ADD TO LOCAL SYNC QUEUE
+      console.log('[Exercise] Adding workout to sync queue...');
+      await localDbService.addToSyncQueue(db, payload);
 
-      // Sync new state from backend (which should now return Tuesday as the active session)
-      await sync();
+      // 2. CLEAR LOCAL STATE IMMEDIATELY
+      await clearActiveWorkoutSession();
+      await clearPausedWorkout();
 
+      // 3. NAVIGATE IMMEDIATELY
       router.replace('/');
+
+      // 4. TRIGGER BACKGROUND SYNC (fire and forget)
+      sync().catch((error) => console.error('[Exercise] Background sync failed:', error));
     } catch (error) {
-      console.error('Failed to save workout', error);
-      alert('Failed to save workout. Please try again.');
+      console.error('Failed to finish workout locally', error);
+      Alert.alert('Error', 'Failed to save workout. Please try again.');
     } finally {
       setSaving(false);
     }
-  }, [user, session, workoutSeconds]);
+  }, [
+    user,
+    session,
+    workoutSeconds,
+    sessionLogs,
+    startTime,
+    clearActiveWorkoutSession,
+    clearPausedWorkout,
+    sync,
+    db,
+  ]);
 
-  const handleSetComplete = useCallback((setId: number) => {
-    if (!session) return;
+  const handleSetComplete = useCallback(
+    (setId: number) => {
+      if (!session) return;
 
-    // Set Start Time on first action
-    if (!startTime) setStartTime(Date.now());
+      // Set Start Time on first action
+      if (!startTime) setStartTime(Date.now());
 
-    setSession(prev => {
-      if (!prev) return null;
-      const updatedSets = prev.currentExercise.sets.map(set =>
-        set.id === setId ? { ...set, isCompleted: !set.isCompleted } : set
-      );
-      const completedSets = updatedSets.filter(s => s.isCompleted).length;
+      setSession((prev) => {
+        if (!prev) return null;
 
-      const shouldActivateRest = setId === updatedSets.find(s => !s.isCompleted)?.id;
+        const now = Date.now();
+        const updatedSets = prev.currentExercise.sets.map((s, idx) => {
+          if (s.id === setId) {
+            const setDuration = s.startTime ? Math.round((now - s.startTime) / 1000) : 0;
+            return { ...s, isCompleted: true, duration: setDuration };
+          }
+          // Set startTime for the next set if this was the set just before it
+          const currentSetIndex = prev.currentExercise.sets.findIndex((set) => set.id === setId);
+          if (idx === currentSetIndex + 1 && !s.startTime) {
+            return { ...s, startTime: now };
+          }
+          return s;
+        });
 
-      if (completedSets === updatedSets.length) {
-        setStatus(prevStatus => ({
-          ...prevStatus,
-          [prev.currentExercise.name]: 'finished',
-        }));
-      }
+        const completedCount = updatedSets.filter((s) => s.isCompleted).length;
+        const allCompleted = completedCount === updatedSets.length;
+        const shouldActivateRest = !allCompleted;
 
-      return {
-        ...prev,
-        currentExercise: {
-          ...prev.currentExercise,
-          sets: updatedSets,
-          completedSets
-        },
-        restTimer: shouldActivateRest ? {
-          ...prev.restTimer,
-          isActive: true
-        } : prev.restTimer
-      };
-    });
-  }, [session, startTime]);
+        if (allCompleted) {
+          prev.currentExercise.duration = prev.currentExercise.startTime
+            ? Math.round((now - prev.currentExercise.startTime) / 1000)
+            : 0;
+
+          setStatus((prevStatus) => ({
+            ...prevStatus,
+            [prev.currentExercise.name]: 'finished',
+          }));
+        }
+
+        if (shouldActivateRest) {
+          setRestSeconds(60);
+          // Store rest duration in the completed set
+          const setIndex = updatedSets.findIndex((s) => s.id === setId);
+          if (setIndex !== -1) {
+            updatedSets[setIndex].restDuration = 60; // Initial rest setting
+          }
+        }
+
+        return {
+          ...prev,
+          currentExercise: {
+            ...prev.currentExercise,
+            sets: updatedSets,
+            completedSets: completedCount,
+          },
+          restTimer: {
+            ...prev.restTimer,
+            isActive: shouldActivateRest,
+          },
+        };
+      });
+
+      // Auto-save after set completion (debounced)
+      setTimeout(() => debouncedAutoSave(), 0);
+    },
+    [session, startTime, debouncedAutoSave]
+  );
 
   const handleSetUpdate = useCallback((setId: number, updates: Partial<ExerciseSet>) => {
-    setSession(prev => {
+    setSession((prev) => {
       if (!prev) return null;
       return {
         ...prev,
         currentExercise: {
           ...prev.currentExercise,
-          sets: prev.currentExercise.sets.map(s =>
-            s.id === setId ? { ...s, ...updates } : s
-          )
-        }
+          sets: prev.currentExercise.sets.map((s) => (s.id === setId ? { ...s, ...updates } : s)),
+        },
       };
     });
   }, []);
 
-
   const handleAddSet = useCallback(() => {
-    setSession(prev => {
+    setSession((prev) => {
       if (!prev) return null;
-      const newSetId = Math.max(...prev.currentExercise.sets.map(s => s.id), 0) + 1;
+      const newSetId = Math.max(...prev.currentExercise.sets.map((s) => s.id), 0) + 1;
       return {
         ...prev,
         currentExercise: {
           ...prev.currentExercise,
           sets: [
             ...prev.currentExercise.sets,
-            { id: newSetId, weight: 0, reps: 10, isCompleted: false }
+            { id: newSetId, weight: 0, reps: 10, isCompleted: false },
           ],
-          totalSets: (prev.currentExercise.totalSets || 0) + 1
-        }
+          totalSets: (prev.currentExercise.totalSets || 0) + 1,
+        },
       };
     });
-  }, []);
+    // Auto-save after set added
+    setTimeout(() => debouncedAutoSave(), 0);
+  }, [debouncedAutoSave]);
 
   const handleTimerAdjust = useCallback((adjustment: number) => {
-    setRestSeconds(prev => Math.max(0, prev + adjustment));
+    setRestSeconds((prev) => Math.max(0, prev + adjustment));
   }, []);
 
   const handleSkipRest = useCallback(() => {
     setRestSeconds(0);
-    setSession(prev => {
+    setSession((prev) => {
       if (!prev) return null;
       return {
         ...prev,
         restTimer: {
           ...prev.restTimer,
-          isActive: false
-        }
+          isActive: false,
+        },
       };
     });
   }, []);
 
-  const handleExerciseSelect = useCallback((exerciseId: string) => {
-    setSession(prev => {
-      if (!prev) return null;
+  const handleExerciseSelect = useCallback(
+    (exerciseId: string) => {
+      setSession((prev) => {
+        if (!prev) return null;
 
-      // Save current exercise to logs before switching
-      const currentLog = {
-        workoutExerciseId: prev.currentExercise.id,
-        sets: prev.currentExercise.sets.map((s, i) => ({
-          setNumber: i + 1,
-          weight: s.weight,
-          reps: s.reps,
-          isPR: false
-        }))
-      };
+        // Save current exercise to logs before switching
+        const currentLog = {
+          workoutExerciseId: prev.currentExercise.id,
+          duration: prev.currentExercise.duration || 0,
+          sets: prev.currentExercise.sets.map((s, i) => ({
+            setNumber: i + 1,
+            weight: s.weight,
+            reps: s.reps,
+            isPR: false,
+            duration: s.duration,
+            restDuration: s.restDuration,
+          })),
+        };
 
-      setSessionLogs(old => {
-        const existing = old.findIndex(l => l.workoutExerciseId === currentLog.workoutExerciseId);
-        if (existing >= 0) {
-          const updated = [...old];
-          updated[existing] = currentLog; // Replace with latest sets
-          return updated;
+        setSessionLogs((old) => {
+          const existing = old.findIndex(
+            (l) => l.workoutExerciseId === currentLog.workoutExerciseId
+          );
+          if (existing >= 0) {
+            const updated = [...old];
+            updated[existing] = currentLog; // Replace with latest sets
+            return updated;
+          }
+          return [...old, currentLog];
+        });
+
+        // Track completed exercise ID
+        setCompletedExerciseIds((prevCompleted) => {
+          if (!prevCompleted.includes(prev.currentExercise.id)) {
+            console.log('[Exercise] Marking exercise as completed:', prev.currentExercise.id);
+            return [...prevCompleted, prev.currentExercise.id];
+          }
+          return prevCompleted;
+        });
+
+        const exerciseIndex = prev.upcomingExercises.findIndex((ex) => ex.id === exerciseId);
+        if (exerciseIndex >= 0) {
+          const upcoming = prev.upcomingExercises[exerciseIndex];
+          const newCurrent: ExerciseData = {
+            ...upcoming,
+            startTime: Date.now(),
+            sets: Array.from({ length: upcoming.totalSets || 3 }).map((_, i) => ({
+              id: i + 1,
+              weight: 0,
+              reps: 10,
+              isCompleted: false,
+              startTime: i === 0 ? Date.now() : undefined,
+            })),
+            completedSets: 0,
+          };
+
+          setStatus((prevStatus) => ({
+            ...prevStatus,
+            [newCurrent.name]: 'unfinished',
+          }));
+
+          return {
+            ...prev,
+            currentExercise: newCurrent,
+            upcomingExercises: prev.upcomingExercises.filter((_, i) => i !== exerciseIndex),
+            restTimer: {
+              ...prev.restTimer,
+              isActive: false,
+            },
+          };
         }
-        return [...old, currentLog];
+        return prev;
       });
 
-      const exerciseIndex = prev.upcomingExercises.findIndex(ex => ex.id === exerciseId);
-      if (exerciseIndex >= 0) {
-        const upcoming = prev.upcomingExercises[exerciseIndex];
-        const newCurrent: ExerciseData = {
-          ...upcoming,
-          sets: Array.from({ length: upcoming.totalSets || 3 }).map((_, i) => ({
-            id: i + 1,
-            weight: 0,
-            reps: 10,
-            isCompleted: false
-          })),
-          completedSets: 0
-        };
+      // Auto-save after exercise change (debounced)
+      setTimeout(() => debouncedAutoSave(), 0);
+    },
+    [debouncedAutoSave]
+  );
 
-        setStatus(prevStatus => ({
-          ...prevStatus,
-          [newCurrent.name]: 'unfinished',
-        }));
-
+  const handleExerciseRemove = useCallback(
+    (exerciseId: string) => {
+      setSession((prev) => {
+        if (!prev) return null;
         return {
           ...prev,
-          currentExercise: newCurrent,
-          upcomingExercises: prev.upcomingExercises.filter((_, i) => i !== exerciseIndex),
-          restTimer: {
-            ...prev.restTimer,
-            isActive: false
-          }
+          upcomingExercises: prev.upcomingExercises.filter((ex) => ex.id !== exerciseId),
         };
-      }
-      return prev;
-    });
-  }, []);
-
-  const handleExerciseRemove = useCallback((exerciseId: string) => {
-    setSession(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        upcomingExercises: prev.upcomingExercises.filter(ex => ex.id !== exerciseId)
-      };
-    });
-    setStatus(prevStatus => {
-      const newStatus = { ...prevStatus };
-      delete newStatus[exerciseId];
-      return newStatus;
-    });
-  }, []);
+      });
+      setStatus((prevStatus) => {
+        const newStatus = { ...prevStatus };
+        delete newStatus[exerciseId];
+        return newStatus;
+      });
+      // Auto-save after exercise removal
+      setTimeout(() => debouncedAutoSave(), 0);
+    },
+    [debouncedAutoSave]
+  );
 
   const handleExerciseRename = useCallback((exerciseId: string, newName: string) => {
-    setSession(prev => {
+    setSession((prev) => {
       if (!prev) return null;
       if (prev.currentExercise.id === exerciseId) {
-        setStatus(prevStatus => {
+        setStatus((prevStatus) => {
           const newStatus = { ...prevStatus };
           newStatus[newName] = newStatus[prev.currentExercise.name] || 'unfinished';
           delete newStatus[prev.currentExercise.name];
@@ -357,37 +711,37 @@ export default function ExercisePage() {
           ...prev,
           currentExercise: {
             ...prev.currentExercise,
-            name: newName
-          }
+            name: newName,
+          },
         };
       }
       return {
         ...prev,
-        upcomingExercises: prev.upcomingExercises.map(ex =>
+        upcomingExercises: prev.upcomingExercises.map((ex) =>
           ex.id === exerciseId ? { ...ex, name: newName } : ex
-        )
+        ),
       };
     });
   }, []);
 
   useEffect(() => {
     if (!session) return;
-    setSession(prev => {
+    setSession((prev) => {
       if (!prev) return null;
       return {
         ...prev,
         currentTime: formatTime(workoutSeconds),
         restTimer: {
           ...prev.restTimer,
-          currentTime: formatTime(restSeconds)
-        }
+          currentTime: formatTime(restSeconds),
+        },
       };
     });
   }, [workoutSeconds, restSeconds]);
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setWorkoutSeconds(prev => prev + 1);
+      setWorkoutSeconds((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(interval);
   }, []);
@@ -395,16 +749,16 @@ export default function ExercisePage() {
   useEffect(() => {
     if (!session?.restTimer.isActive || restSeconds <= 0) return;
     const interval = setInterval(() => {
-      setRestSeconds(prev => {
+      setRestSeconds((prev) => {
         if (prev <= 1) {
-          setSession(current => {
+          setSession((current) => {
             if (!current) return null;
             return {
               ...current,
               restTimer: {
                 ...current.restTimer,
-                isActive: false
-              }
+                isActive: false,
+              },
             };
           });
           return 0;
@@ -417,44 +771,47 @@ export default function ExercisePage() {
 
   if (loading) {
     return (
-      <View className="flex-1 bg-gray-900 justify-center items-center">
+      <View className="flex-1 items-center justify-center bg-gray-900">
         <StatusBar style="light" />
         <ActivityIndicator color="#0070F0" size="large" />
-        <Text className="text-white mt-4">Loading session...</Text>
+        <Text className="mt-4 text-white">Loading session...</Text>
       </View>
     );
   }
 
   if (!session) {
     return (
-      <View className="flex-1 bg-gray-900 justify-center items-center px-6">
+      <View className="flex-1 items-center justify-center bg-gray-900 px-6">
         <StatusBar style="light" />
-        <Text className="text-white text-xl font-bold mb-2">No Active Session</Text>
-        <Text className="text-gray-400 text-center mb-6">You don't have an active workout session at the moment. Generate or choose a plan to start!</Text>
+        <Text className="mb-2 text-xl font-bold text-white">No Active Session</Text>
+        <Text className="mb-6 text-center text-gray-400">
+          You don't have an active workout session at the moment. Generate or choose a plan to
+          start!
+        </Text>
 
-        <View className="bg-white/5 p-4 rounded-2xl mb-8 w-full border border-white/10">
-          <Text className="text-zinc-500 text-[10px] font-bold uppercase mb-2 tracking-widest">Diagnostic Info</Text>
-          <Text className="text-zinc-400 text-xs">User: {user?.email || 'Guest'}</Text>
-          <Text className="text-zinc-400 text-xs mt-1">Ping (/yo): {diag.ping}</Text>
-          <Text className="text-zinc-400 text-xs mt-1">Route Test (/test): {diag.routeTest}</Text>
-          <Text className="text-zinc-400 text-xs mt-1">Local DB: {diag.local}</Text>
-          <Text className="text-zinc-400 text-xs mt-1">Sync: {diag.sync}</Text>
-          <Text className="text-zinc-400 text-xs mt-1">API Fallback: {diag.api}</Text>
-          {diag.error && <Text className="text-red-400 text-xs mt-2">Error: {diag.error}</Text>}
+        <View className="mb-8 w-full rounded-2xl border border-white/10 bg-white/5 p-4">
+          <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+            Diagnostic Info
+          </Text>
+          <Text className="text-xs text-zinc-400">User: {user?.email || 'Guest'}</Text>
+          <Text className="mt-1 text-xs text-zinc-400">Ping (/yo): {diag.ping}</Text>
+          <Text className="mt-1 text-xs text-zinc-400">Route Test (/test): {diag.routeTest}</Text>
+          <Text className="mt-1 text-xs text-zinc-400">Local DB: {diag.local}</Text>
+          <Text className="mt-1 text-xs text-zinc-400">Sync: {diag.sync}</Text>
+          <Text className="mt-1 text-xs text-zinc-400">API Fallback: {diag.api}</Text>
+          {diag.error && <Text className="mt-2 text-xs text-red-400">Error: {diag.error}</Text>}
         </View>
 
         <TouchableOpacity
           onPress={loadData}
-          className="bg-emerald-500 w-full py-4 rounded-2xl mb-3 shadow-lg shadow-emerald-500/20"
-        >
-          <Text className="text-black font-bold text-center">Sync & Refresh</Text>
+          className="mb-3 w-full rounded-2xl bg-emerald-500 py-4 shadow-lg shadow-emerald-500/20">
+          <Text className="text-center font-bold text-black">Sync & Refresh</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => router.replace('/')}
-          className="bg-zinc-800 w-full py-4 rounded-2xl"
-        >
-          <Text className="text-white font-bold text-center">Go to Dashboard</Text>
+          className="w-full rounded-2xl bg-zinc-800 py-4">
+          <Text className="text-center font-bold text-white">Go to Dashboard</Text>
         </TouchableOpacity>
       </View>
     );
@@ -467,6 +824,7 @@ export default function ExercisePage() {
         session={session}
         onBack={handleBack}
         onFinish={handleFinish}
+        onPause={handlePause}
         onSetComplete={handleSetComplete}
         onSetUpdate={handleSetUpdate}
         onAddSet={handleAddSet}

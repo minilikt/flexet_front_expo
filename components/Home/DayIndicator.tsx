@@ -3,18 +3,21 @@ import { View, Text } from 'react-native';
 import { cn } from '@/lib/utils';
 
 interface DayIndicatorProps {
-  day: string;
-  state: 'active' | 'scheduled' | 'none'; // Updated to match PremiumStreakCard types
-  size: number;
+  day: string | number;
+  state: 'active' | 'scheduled' | 'rest' | 'none';
+  size?: number | string;
+  className?: string;
 }
 
-export default function DayIndicator({ day, state, size }: DayIndicatorProps) {
+export default function DayIndicator({ day, state, size, className }: DayIndicatorProps) {
   const getStateClasses = () => {
     switch (state) {
       case 'active':
-        return 'bg-[#0070F0] border border-[#0070F0]';
+        return 'bg-primary border border-primary shadow-xl shadow-primary';
       case 'scheduled':
-        return 'bg-secondary/20 border border-secondary/50';
+        return 'bg-background border border-primary shadow-xl shadow-primary';
+      case 'rest':
+        return 'bg-[#fff] border border-primary shadow-xl shadow-primary'; 
       default:
         return 'bg-transparent border border-muted';
     }
@@ -23,7 +26,9 @@ export default function DayIndicator({ day, state, size }: DayIndicatorProps) {
   const getTextClasses = () => {
     switch (state) {
       case 'active':
-        return 'text-white font-bold';
+        return 'text-primary font-bold';
+      case 'rest':
+        return 'text-primary font-bold';
       case 'scheduled':
         return 'text-secondary-foreground font-medium';
       default:
@@ -31,15 +36,19 @@ export default function DayIndicator({ day, state, size }: DayIndicatorProps) {
     }
   };
 
+  // If size is provided, use it. Otherwise rely on parent flex layout.
+  const containerStyle =
+    typeof size === 'number'
+      ? { width: size, height: size, borderRadius: size / 3 }
+      : { aspectRatio: 1, borderRadius: 8 };
+
+  const fontSize = typeof size === 'number' ? size * 0.4 : 14;
+
   return (
     <View
-      className={cn('items-center justify-center', getStateClasses())}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 3, // Slightly more rounded
-      }}>
-      <Text className={getTextClasses()} style={{ fontSize: size * 0.4 }}>
+      className={cn('items-center justify-center ', className, getStateClasses())}
+      style={containerStyle}>
+      <Text className={getTextClasses()} style={{ fontSize }}>
         {day}
       </Text>
     </View>

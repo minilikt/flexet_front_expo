@@ -17,18 +17,17 @@ interface TodayActivityProps {
 
 export default function TodayActivitySection({ data }: TodayActivityProps) {
   return (
-    <View className="bg-background rounded-3xl p-6 gap-2 border border-primary/20 shadow-primary/40 shadow-2xl">
+    <View className="bg-background rounded-3xl p-6 gap-2 border border-primary/20 shadow-primary shadow-xl">
       {/* Header */}
       <View className="flex-row justify-between items-center mb-6">
         <View>
-          <Text className="text-foreground text-xl font-bold tracking-tight">Today's Activity</Text>
+          <Text className="text-primary text-2xl font-bold tracking-tight">Today's Activity</Text>
           <Text className="text-muted-foreground text-xs font-medium uppercase tracking-widest mt-0.5">{data.date}</Text>
         </View>
         <CircularProgress
           size={84}
           width={9}
           fill={data.progress}
-          tintColor="#00707c"
           backgroundColor="#E2E8F0"
           rotation={0}
         >

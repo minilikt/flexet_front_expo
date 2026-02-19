@@ -1,9 +1,5 @@
 import React, { useEffect, useCallback, useMemo } from 'react';
-import {
-  View,
-  ScrollView,
-  TouchableOpacity,
-} from 'react-native';
+import { View, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { cn } from '@/lib/utils';
 import { Text } from '@/components/ui/text';
@@ -60,6 +56,7 @@ export interface ExerciseScreenProps {
   status?: Record<string, 'finished' | 'unfinished'>;
   saving?: boolean;
   onFinish?: () => void;
+  onPause?: () => void;
   onSetComplete?: (setId: number) => void;
   onSetUpdate?: (setId: number, updates: Partial<ExerciseSet>) => void;
   onAddSet?: () => void;
@@ -70,13 +67,12 @@ export interface ExerciseScreenProps {
   onExerciseRename?: (exerciseId: string, newName: string) => void;
 }
 
-
-
 export default function ExerciseScreen({
   className,
   session,
   onBack,
   onFinish,
+  onPause,
   onSetComplete,
   onSetUpdate,
   onAddSet,
@@ -85,17 +81,18 @@ export default function ExerciseScreen({
   onExerciseSelect,
   onExerciseRemove,
   onExerciseRename,
+  status,
+  saving,
 }: ExerciseScreenProps) {
   const { isTablet } = useDevice();
 
-
-  const allSetsCompleted = useMemo(() =>
-    session.currentExercise.sets.every(set => set.isCompleted),
+  const allSetsCompleted = useMemo(
+    () => session.currentExercise.sets.every((set) => set.isCompleted),
     [session.currentExercise.sets]
   );
 
-  const firstIncompleteSet = useMemo(() =>
-    session.currentExercise.sets.find(set => !set.isCompleted),
+  const firstIncompleteSet = useMemo(
+    () => session.currentExercise.sets.find((set) => !set.isCompleted),
     [session.currentExercise.sets]
   );
 
@@ -104,15 +101,25 @@ export default function ExerciseScreen({
   /* [DEBUG] ExerciseScreen Render */
   console.log('[DEBUG] ExerciseScreen rendering. Session:', session.id, 'Title:', session.title);
 
-  const handleSetComplete = useCallback((setId: number) => {
-    console.log('[DEBUG] ExerciseScreen: handleSetComplete called for setId:', setId);
-    if (setId === firstIncompleteSetId) {
-      console.log('[DEBUG] ExerciseScreen: Set is the first incomplete set. Triggering onSetComplete.');
-      onSetComplete?.(setId);
-    } else {
-      console.log('[DEBUG] ExerciseScreen: Clicked set', setId, 'but first incomplete is', firstIncompleteSetId);
-    }
-  }, [firstIncompleteSetId, onSetComplete]);
+  const handleSetComplete = useCallback(
+    (setId: number) => {
+      console.log('[DEBUG] ExerciseScreen: handleSetComplete called for setId:', setId);
+      if (setId === firstIncompleteSetId) {
+        console.log(
+          '[DEBUG] ExerciseScreen: Set is the first incomplete set. Triggering onSetComplete.'
+        );
+        onSetComplete?.(setId);
+      } else {
+        console.log(
+          '[DEBUG] ExerciseScreen: Clicked set',
+          setId,
+          'but first incomplete is',
+          firstIncompleteSetId
+        );
+      }
+    },
+    [firstIncompleteSetId, onSetComplete]
+  );
 
   const handleContinue = useCallback(() => {
     console.log('[DEBUG] ExerciseScreen: handleContinue called. HasNext:', hasNextExercise);
@@ -126,36 +133,34 @@ export default function ExerciseScreen({
     }
   }, [hasNextExercise, session.upcomingExercises, onExerciseSelect, onFinish]);
 
-  const getSetStatus = useCallback((setId: number): SetStatus => {
-    const set = session.currentExercise.sets.find(s => s.id === setId);
-    if (!set) return 'upcoming';
-    if (set.isCompleted) return 'completed';
-    if (setId === firstIncompleteSetId) return 'current';
-    return 'upcoming';
-  }, [session.currentExercise.sets, firstIncompleteSetId]);
+  const getSetStatus = useCallback(
+    (setId: number): SetStatus => {
+      const set = session.currentExercise.sets.find((s) => s.id === setId);
+      if (!set) return 'upcoming';
+      if (set.isCompleted) return 'completed';
+      if (setId === firstIncompleteSetId) return 'current';
+      return 'upcoming';
+    },
+    [session.currentExercise.sets, firstIncompleteSetId]
+  );
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-background"
-    >
+    <SafeAreaView className="flex-1 bg-background">
       <ExerciseHeader
         title={session.title}
         currentTime={session.currentTime}
         onBack={onBack}
         onFinish={onFinish}
+        onPause={onPause}
         isTablet={isTablet}
       />
 
       <ScrollView
         className="flex-1"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 140 }}
-      >
+        contentContainerStyle={{ paddingBottom: 140 }}>
         <View className="gap-9 py-8">
-          <ExerciseProgress
-            exercise={session.currentExercise}
-            isTablet={isTablet}
-          />
+          <ExerciseProgress exercise={session.currentExercise} isTablet={isTablet} />
 
           <View className="gap-6 px-4">
             {session.currentExercise.sets.map((set) => (
@@ -174,26 +179,21 @@ export default function ExerciseScreen({
                 onPress={handleContinue}
                 className="relative"
                 accessible={true}
-                accessibilityLabel={hasNextExercise ? 'Continue to next exercise' : 'Finish workout'}
-                accessibilityRole="button"
-              >
+                accessibilityLabel={
+                  hasNextExercise ? 'Continue to next exercise' : 'Finish workout'
+                }
+                accessibilityRole="button">
                 <View
                   className={cn(
-                    "h-14 rounded-2xl items-center justify-center shadow-lg shadow-black/30 bg-green-600 elevation-10"
-                  )}
-                >
-                  <Text
-                    className={cn("font-bold text-white", isTablet ? "text-lg" : "text-base")}
-                  >
+                    'elevation-10 h-14 items-center justify-center rounded-2xl bg-green-600 shadow-lg shadow-black/30'
+                  )}>
+                  <Text className={cn('font-bold text-white', isTablet ? 'text-lg' : 'text-base')}>
                     {hasNextExercise ? 'Continue to Next Exercise' : 'Finish Workout'}
                   </Text>
                 </View>
               </TouchableOpacity>
             ) : (
-              <AddSetButton
-                onAddSet={onAddSet}
-                isTablet={isTablet}
-              />
+              <AddSetButton onAddSet={onAddSet} isTablet={isTablet} />
             )}
           </View>
 
@@ -208,22 +208,20 @@ export default function ExerciseScreen({
           )}
 
           <TouchableOpacity
-            onPress={onFinish}
-            className="mx-4 h-14 rounded-2xl bg-primary items-center justify-center shadow-lg shadow-black/30 elevation-10"
+            onPress={onPause}
+            disabled={saving}
+            className="elevation-10 mx-4 h-14 items-center justify-center rounded-2xl bg-amber-500 shadow-lg shadow-black/30"
             accessible={true}
-            accessibilityLabel="Finish workout"
-            accessibilityRole="button"
-          >
-            <Text
-              className={cn("font-bold text-primary-foreground", isTablet ? "text-lg" : "text-base")}
-            >
-              Finish
+            accessibilityLabel="Pause workout"
+            accessibilityRole="button">
+            <Text className={cn('font-bold text-white', isTablet ? 'text-lg' : 'text-base')}>
+              {saving ? 'Pausing...' : 'Pause Workout'}
             </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
 
-      {(session.restTimer.isActive) && (
+      {session.restTimer.isActive && (
         <View className="absolute bottom-0 left-0 right-0">
           <RestTimer
             currentTime={session.restTimer.currentTime}
