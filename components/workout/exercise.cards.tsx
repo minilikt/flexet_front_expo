@@ -14,6 +14,9 @@ export interface ExerciseCardData {
   tut: string;
   calories: string;
   completed?: boolean;
+  image?: string;
+  instructions?: string[];
+  muscles?: any[];
 }
 interface ExerciseCardProps extends ExerciseCardData {
   onPress?: () => void;

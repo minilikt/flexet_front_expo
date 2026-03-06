@@ -6,7 +6,7 @@ export const MiniChart = ({ data, color = '#2196F3', isDark }: { data: number[],
     <LineChart
       data={{
         labels: [],
-        datasets: [{ data }],
+        datasets: [{ data: data.length === 1 ? [0, ...data] : data.length === 0 ? [0, 0] : data }],
       }}
       width={40}
       height={16}

@@ -79,7 +79,7 @@ const RadarChart: React.FC<RadarChartProps> = React.memo(({
     return { size: chartSize, half: h, radius: r };
   }, [containerSize]);
 
-  const angleSlice = (2 * Math.PI) / Math.max(1, data.length);
+  const angleSlice = (2 * Math.PI) / Math.max(1, data && data.length ? data.length : 1);
 
   // Precompute chart elements
   const { gridPolygons, axesLines, dataPoints, labels, touchPoints } = useMemo(() => {
@@ -99,9 +99,13 @@ const RadarChart: React.FC<RadarChartProps> = React.memo(({
         const angle = i * angleSlice - Math.PI / 2;
         const x = half + r * Math.cos(angle);
         const y = half + r * Math.sin(angle);
-        pts.push(`${x},${y}`);
+        if (isFinite(x) && isFinite(y)) {
+          pts.push(`${x},${y}`);
+        }
       }
-      gridPolygons.push(pts.join(" "));
+      if (pts.length > 0) {
+        gridPolygons.push(pts.join(" "));
+      }
     }
 
     // Axes lines
@@ -109,26 +113,31 @@ const RadarChart: React.FC<RadarChartProps> = React.memo(({
       const angle = i * angleSlice - Math.PI / 2;
       const x = half + radius * Math.cos(angle);
       const y = half + radius * Math.sin(angle);
-      axesLines.push({ x, y });
+      if (isFinite(x) && isFinite(y)) {
+        axesLines.push({ x, y });
+      }
     }
 
     // Data points and touch points
+    const safeMaxValue = maxValue > 0 ? maxValue : 1;
     for (let i = 0; i < data.length; i++) {
-      const value = Math.max(0, Math.min(maxValue, data[i].value ?? 0));
-      const r = (value / maxValue) * radius;
+      const value = Math.max(0, Math.min(safeMaxValue, data[i].value ?? 0));
+      const r = (value / safeMaxValue) * radius;
       const angle = i * angleSlice - Math.PI / 2;
       const x = half + r * Math.cos(angle);
       const y = half + r * Math.sin(angle);
-      dataPoints.push(`${x},${y}`);
 
-      // Store touch points for interaction
-      touchPoints.push({
-        key: data[i].key,
-        x,
-        y,
-        angle,
-        value
-      });
+      if (isFinite(x) && isFinite(y)) {
+        dataPoints.push(`${x},${y}`);
+        // Store touch points for interaction
+        touchPoints.push({
+          key: data[i].key,
+          x,
+          y,
+          angle,
+          value
+        });
+      }
     }
 
     // Labels
@@ -136,10 +145,13 @@ const RadarChart: React.FC<RadarChartProps> = React.memo(({
       const angle = i * angleSlice - Math.PI / 2;
       const x = half + (radius + labelOffset) * Math.cos(angle);
       const y = half + (radius + labelOffset) * Math.sin(angle);
-      let anchor: "start" | "middle" | "end" = "middle";
-      if (Math.cos(angle) > 0.3) anchor = "start";
-      else if (Math.cos(angle) < -0.3) anchor = "end";
-      labels.push({ x, y, label: data[i].key, anchor });
+
+      if (isFinite(x) && isFinite(y)) {
+        let anchor: "start" | "middle" | "end" = "middle";
+        if (Math.cos(angle) > 0.3) anchor = "start";
+        else if (Math.cos(angle) < -0.3) anchor = "end";
+        labels.push({ x, y, label: data[i].key, anchor });
+      }
     }
 
     return {

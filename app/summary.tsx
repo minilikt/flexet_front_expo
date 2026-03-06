@@ -26,8 +26,11 @@ import {
 import { useLocalData } from '@/hooks/useLocalData';
 import { router, Stack } from 'expo-router';
 import { Button } from '@/components/ui/button';
-import { Download, RefreshCcw, RefreshCcwDot, Share2 } from 'lucide-react-native';
+import { Download, RefreshCcw, RefreshCcwDot, Share2, Play } from 'lucide-react-native';
 import ComingSoonModal from '@/components/ui/ComingSoonModal';
+import { SimulationOverlay } from '@/components/SimulationOverlay';
+import { simulationService, SimulationProgress } from '@/services/simulationService';
+import { useSQLiteContext } from 'expo-sqlite';
 
 const { width } = Dimensions.get('window');
 
@@ -39,14 +42,17 @@ const getChartConfig = (colorScheme: string, metric: string) => {
     case 'Weight':
       color = (opacity = 1) => `rgba(76, 175, 80, ${opacity})`;
       break;
+    case 'Tonnage':
+      color = (opacity = 1) => `rgba(139, 92, 246, ${opacity})`;
+      break;
     case 'Calories':
-      color = (opacity = 1) => `rgba(255, 152, 0, ${opacity})`;
+      color = (opacity = 1) => `rgba(249, 115, 22, ${opacity})`;
       break;
     case 'Time':
-      color = (opacity = 1) => `rgba(33, 150, 243, ${opacity})`;
+      color = (opacity = 1) => `rgba(59, 130, 246, ${opacity})`;
       break;
     default:
-      color = (opacity = 1) => `rgba(33, 150, 243, ${opacity})`;
+      color = (opacity = 1) => `rgba(59, 130, 246, ${opacity})`;
   }
 
   return {
@@ -72,6 +78,7 @@ export default function SummaryScreen() {
   const { width: screenWidth } = useWindowDimensions();
   const isTablet = screenWidth > 768;
   const { getAnalytics, getPlans, getProfile, sync } = useLocalData();
+  const db = useSQLiteContext();
 
   const [loading, setLoading] = useState(true);
   const [profileSummary, setProfileSummary] = useState<ProfileSummary | null>(null);
@@ -79,9 +86,18 @@ export default function SummaryScreen() {
   const [heatmapData, setHeatmapData] = useState<HeatmapData[]>([]);
   const [trends, setTrends] = useState<ChartData | null>(null);
 
+  // Simulation state
+  const [isSimulating, setIsSimulating] = useState(false);
+  const [simulationProgress, setSimulationProgress] = useState<SimulationProgress>({
+    currentDay: 0,
+    totalDays: 21,
+    status: 'Ready',
+    isCompleted: false
+  });
+
   // Default metric filter for the chart
-  const [activeMetricFilter, setActiveMetricFilter] = useState('Calories');
-  const metricFilters = ['Weight', 'Calories', 'Time'];
+  const [activeMetricFilter, setActiveMetricFilter] = useState('Tonnage');
+  const metricFilters = ['Weight', 'Tonnage', 'Calories', 'Time'];
 
   // Coming Soon modal state
   const [showComingSoon, setShowComingSoon] = useState(false);
@@ -105,13 +121,12 @@ export default function SummaryScreen() {
       setLoading(true);
       try {
         // Fetch everything in parallel
-        const [pSummary, aSummary, hData, tData, localTrends] = await Promise.all([
-          analyticsService.getProfileSummary().catch((_) => null),
-          analyticsService.getSummary('Week').catch((_) => null),
-          analyticsService.getHeatmapData(180).catch((_) => []),
-          analyticsService.getTrends(activeMetricFilter, 'Week').catch((_) => null),
-          // Start sync in background
-          sync().catch((e) => console.log('Sync failed', e)),
+        const [pSummary, aSummary, hData, tData, lastWorkout] = await Promise.all([
+          analyticsService.getProfileSummary(db).catch((_) => null),
+          analyticsService.getSummary('Week', db).catch((_) => null),
+          analyticsService.getHeatmapData(180, db).catch((_) => []),
+          analyticsService.getTrends(activeMetricFilter, 'Week', db).catch((_) => null),
+          analyticsService.getLastWorkout(db).catch((_) => null),
         ]);
 
         if (pSummary) setProfileSummary(pSummary);
@@ -119,17 +134,30 @@ export default function SummaryScreen() {
         if (hData) setHeatmapData(hData);
         if (tData) setTrends(tData);
 
-        // Construct workout data from summaries
-        if (aSummary && pSummary) {
+        // Update workout data with real "Last Workout" details
+        if (lastWorkout) {
+          setWorkoutData({
+            lastWorkout: {
+              streak: pSummary?.stats.currentStreak || 0,
+              progress: aSummary?.progressPercent || 0,
+              exerciseCompleted: lastWorkout.exercisesCompleted,
+              duration: `${lastWorkout.duration} min`,
+              caloriesBurned: `${lastWorkout.caloriesBurned} kcal`,
+              weightLifted: `${lastWorkout.weightLifted} kg`,
+              tutAccuracy: '85%', // Default for now
+            },
+          });
+        } else if (aSummary && pSummary) {
+          // Fallback to summary-derived data if no specific session found
           setWorkoutData({
             lastWorkout: {
               streak: pSummary.stats.currentStreak || 0,
               progress: aSummary.progressPercent || 0,
-              exerciseCompleted: 0, // Need to fetch latest session for this details
-              duration: `${Math.round(aSummary.totalDuration / (aSummary.totalWorkouts || 1))} min`, // Avg or total?
+              exerciseCompleted: 0,
+              duration: `${Math.round(aSummary.totalDuration / (aSummary.totalWorkouts || 1))} min`,
               caloriesBurned: `${Math.round(aSummary.caloriesBurned / (aSummary.totalWorkouts || 1))} kcal`,
               weightLifted: `${Math.round(aSummary.totalTonnage)} kg`,
-              tutAccuracy: '85%', // Mock
+              tutAccuracy: 'N/A',
             },
           });
         }
@@ -143,11 +171,84 @@ export default function SummaryScreen() {
     loadAllData();
   }, [activeMetricFilter]);
 
-  const getChartData = () => {
-    if (trends) return trends;
+  const handleRunSimulation = async () => {
+    setIsSimulating(true);
+    try {
+      await simulationService.simulateThreeWeeks(db, (progress) => {
+        setSimulationProgress(progress);
+        if (progress.isCompleted) {
+          // Final reload once everything is done
+          loadAllDataSilently();
+        }
+      });
+    } catch (error) {
+      console.error('Simulation failed:', error);
+    } finally {
+      // Always do a final reload so UI reflects the latest state
+      await loadAllDataSilently();
+      setIsSimulating(false);
+    }
+  };
+
+  const loadAllDataSilently = async () => {
+    try {
+      const [pSummary, aSummary, hData, tData, lastWorkout] = await Promise.all([
+        analyticsService.getProfileSummary(db).catch((_) => null),
+        analyticsService.getSummary('Week', db).catch((_) => null),
+        analyticsService.getHeatmapData(180, db).catch((_) => []),
+        analyticsService.getTrends(activeMetricFilter, 'Week', db).catch((_) => null),
+        analyticsService.getLastWorkout(db).catch((_) => null),
+      ]);
+      if (pSummary) setProfileSummary(pSummary);
+      if (aSummary) setAnalyticsSummary(aSummary);
+      if (hData) setHeatmapData(hData);
+      if (tData) setTrends(tData);
+      if (lastWorkout) {
+        setWorkoutData({
+          lastWorkout: {
+            streak: pSummary?.stats.currentStreak || 0,
+            progress: aSummary?.progressPercent || 0,
+            exerciseCompleted: lastWorkout.exercisesCompleted,
+            duration: `${lastWorkout.duration} min`,
+            caloriesBurned: `${lastWorkout.caloriesBurned} kcal`,
+            weightLifted: `${lastWorkout.weightLifted} kg`,
+            tutAccuracy: '85%',
+          },
+        });
+      }
+    } catch (e) { }
+  };
+
+  const getChartData = (): ChartData => {
+    if (trends && trends.labels && trends.labels.length > 0 && trends.datasets && trends.datasets[0]?.data) {
+      // Sanitize data points and handle react-native-chart-kit edge cases (Infinity/NaN)
+      const sanitizedData: number[] = (trends.datasets[0].data || []).map((v: number) => isFinite(v) ? v : 0);
+
+      const labels = [...trends.labels];
+      const data = sanitizedData;
+
+      // Ensure at least 2 data points for react-native-chart-kit to avoid SVG path errors
+      if (data.length === 0) {
+        return {
+          labels: ['No Data'],
+          datasets: [{ data: [0, 0] }],
+        };
+      }
+
+      if (data.length === 1) {
+        return {
+          labels: ['', labels[0]],
+          datasets: [{ data: [0, data[0]] }],
+        };
+      }
+      return {
+        ...trends,
+        datasets: [{ ...trends.datasets[0], data }]
+      };
+    }
     return {
-      labels: ['Loading...'],
-      datasets: [{ data: [0] }],
+      labels: ['No Data', ''],
+      datasets: [{ data: [0, 0] }],
     };
   };
 
@@ -191,6 +292,13 @@ export default function SummaryScreen() {
                 className="w-[80%] flex-row items-start gap-2 self-center rounded-2xl bg-primary shadow-lg shadow-blue-500/50">
                 <RefreshCcwDot size={24} color="white" strokeWidth={3} />
                 <Text className="font-bold text-primary-foreground">View Workout History</Text>
+              </Button>
+
+              <Button
+                onPress={handleRunSimulation}
+                className="w-[80%] flex-row items-center justify-center gap-2 self-center rounded-2xl bg-indigo-600 shadow-lg shadow-indigo-500/50 py-4">
+                <Play size={24} color="white" fill="white" />
+                <Text className="font-bold text-white uppercase tracking-widest text-lg">Run 3-Week Simulation</Text>
               </Button>
 
               {/* 2. Profile Stats */}
@@ -250,9 +358,40 @@ export default function SummaryScreen() {
                 <Text className="font-bold text-primary-foreground">Export Workout Data</Text>
               </Button>
               <Button
-                onPress={() => {
-                  setComingSoonFeature('Sync Analytics');
-                  setShowComingSoon(true);
+                onPress={async () => {
+                  setLoading(true);
+                  try {
+                    await sync();
+                    // Reload data after sync
+                    const [pSummary, aSummary, hData, tData, lastWorkout] = await Promise.all([
+                      analyticsService.getProfileSummary(db),
+                      analyticsService.getSummary('Week', db),
+                      analyticsService.getHeatmapData(180, db),
+                      analyticsService.getTrends(activeMetricFilter, 'Week', db),
+                      analyticsService.getLastWorkout(db),
+                    ]);
+                    if (pSummary) setProfileSummary(pSummary);
+                    if (aSummary) setAnalyticsSummary(aSummary);
+                    if (hData) setHeatmapData(hData);
+                    if (tData) setTrends(tData);
+                    if (lastWorkout) {
+                      setWorkoutData({
+                        lastWorkout: {
+                          streak: pSummary?.stats.currentStreak || 0,
+                          progress: aSummary?.progressPercent || 0,
+                          exerciseCompleted: lastWorkout.exercisesCompleted,
+                          duration: `${lastWorkout.duration} min`,
+                          caloriesBurned: `${lastWorkout.caloriesBurned} kcal`,
+                          weightLifted: `${lastWorkout.weightLifted} kg`,
+                          tutAccuracy: '85%',
+                        },
+                      });
+                    }
+                  } catch (e) {
+                    console.error('Manual refresh failed', e);
+                  } finally {
+                    setLoading(false);
+                  }
                 }}
                 className="w-[80%] flex-row items-start gap-2 self-center rounded-2xl bg-primary shadow-lg shadow-blue-500/50">
                 <RefreshCcw size={24} color="white" strokeWidth={3} />
@@ -268,6 +407,12 @@ export default function SummaryScreen() {
         visible={showComingSoon}
         onClose={() => setShowComingSoon(false)}
         featureName={comingSoonFeature}
+      />
+
+      <SimulationOverlay
+        visible={isSimulating}
+        progress={simulationProgress}
+        onClose={() => setIsSimulating(false)}
       />
     </SafeAreaView>
   );

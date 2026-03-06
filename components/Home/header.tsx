@@ -49,7 +49,7 @@ export default function Header({ user }: HeaderProps) {
               numberOfLines={1}
               adjustsFontSizeToFit
               center={false}>
-              {firstName}
+              {firstName.charAt(0).toUpperCase() + firstName.slice(1)}
             </GradientText>
           </View>
           <Text className="font-normal text-muted-foreground" style={{ fontSize: scale.sub }}>
@@ -64,9 +64,8 @@ export default function Header({ user }: HeaderProps) {
           style={{ width: scale.icon * 2, height: scale.icon * 2 }}
           onPress={() => router.push('/notifications')}
           className="items-center justify-center rounded-full border border-black/5 bg-background border-primary shadow-2xl shadow-primary">
-          <View className="absolute rounded-full shadow-2xl shadow-primary">
-
-          <Bell size={scale.icon} className="text-zinc-900 dark:text-white" />
+          <View className="absolute rounded-full shadow-2xl shadow-[#2563EB]">
+          <Bell size={scale.icon} color={'#2563EB'} />
           </View>
           {/* <View className="absolute right-1/4 top-1/4 h-2 w-2 rounded-full border-2 border-primary bg-primary" /> */}
         </Pressable>
@@ -75,7 +74,7 @@ export default function Header({ user }: HeaderProps) {
           onPress={() => router.push('/settings')}
           className="items-center justify-center rounded-full border border-black/5 bg-background border-primary shadow-xl shadow-primary">
           <View className="absolute  rounded-full p-2 shadow-2xl shadow-primary">
-          <Settings size={scale.icon} className="text-zinc-900 dark:text-white" />
+          <Settings size={scale.icon} color={'#2563EB'} />
           </View>
         </Pressable>
       </View>

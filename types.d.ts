@@ -19,6 +19,8 @@ export interface ExerciseData {
   completedSets: number;
   startTime?: number; // Timestamp when exercise started
   duration?: number; // Total seconds for this exercise
+  instructions?: string[];
+  muscles?: any[];
 }
 
 // Upcoming Exercise Interface
@@ -28,6 +30,8 @@ export interface UpcomingExercise {
   image: string | any;
   totalSets: number;
   completedSets: number;
+  instructions?: string[];
+  muscles?: any[];
 }
 
 // Workout Session Interface

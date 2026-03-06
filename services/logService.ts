@@ -12,11 +12,13 @@ export interface LogSubmissionPayload {
   exercises: Array<{
     exerciseId: string;
     timeSpentSec?: number;
+    equipmentUsed?: string[];
+    notes?: string;
     sets: Array<{
       setIndex: number;
       weight: number;
       reps: number;
-      rpe?: number;
+      rpe: number;
     }>;
   }>;
 }
@@ -26,10 +28,10 @@ export const logService = {
    * Submits a session to the backend.
    * If db is provided and a network error occurs, it queues the session for later sync.
    */
-  submitSession: async (payload: any, db?: SQLiteDatabase) => {
+  submitSession: async (payload: LogSubmissionPayload, db?: SQLiteDatabase) => {
     console.log('[logService] Submitting session log...', payload);
     try {
-      const response = await api.post('/logs/submit', payload);
+      const response = await api.post('/sessions/complete', payload);
       console.log('[logService] Session submitted successfully:', response.data);
       return response.data;
     } catch (error: any) {

@@ -30,7 +30,7 @@ export function SyncOverlay() {
           </View>
 
           <Text className="text-center text-[10px] italic text-muted-foreground/50">
-            This only happens once after registration
+            This happens after registration or login to ensure your data is ready
           </Text>
         </View>
       </View>

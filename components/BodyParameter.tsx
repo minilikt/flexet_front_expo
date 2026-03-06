@@ -96,7 +96,9 @@ export function BodyParameterChart({ className }: BodyParameterChartProps) {
   const currentWeight = hasData ? (trends?.datasets[0].data.slice(-1)[0] || 0) : 0;
   const startWeight = hasData ? (trends?.datasets[0].data[0] || 0) : 0;
   const goalWeight = profile?.goalWeight || 70;
-  const change = (hasData && startWeight !== 0) ? ((currentWeight - startWeight) / startWeight) * 100 : 0;
+
+  const rawChange = (hasData && startWeight !== 0) ? ((currentWeight - startWeight) / startWeight) * 100 : 0;
+  const change = isFinite(rawChange) ? rawChange : 0;
   const isPositiveChange = change >= 0;
 
   const progressPercent = useMemo(() => {
@@ -104,7 +106,8 @@ export function BodyParameterChart({ className }: BodyParameterChartProps) {
     const totalToChange = Math.abs(startWeight - goalWeight);
     if (totalToChange === 0) return 100;
     const changed = Math.abs(startWeight - currentWeight);
-    return Math.min(100, Math.round((changed / totalToChange) * 100));
+    const percent = Math.min(100, Math.round((changed / totalToChange) * 100));
+    return isFinite(percent) ? percent : 0;
   }, [profile, startWeight, currentWeight, goalWeight]);
 
   const chartConfig = getChartConfig(colorScheme ?? 'light');
@@ -112,7 +115,7 @@ export function BodyParameterChart({ className }: BodyParameterChartProps) {
   const chartData = {
     labels: trends?.labels || ['No Data'],
     datasets: [{
-      data: trends?.datasets[0].data || [0],
+      data: (trends?.datasets[0].data || [0]).map((v: number) => isFinite(v) ? v : 0),
       strokeWidth: 2,
     }],
   };

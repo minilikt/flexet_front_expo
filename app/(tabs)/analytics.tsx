@@ -140,28 +140,65 @@ export default function Analytics({ className }: AnalyticsProps) {
   }, [activeTimeFilter, activeMetricFilter, authUser?.id]);
 
   const radarChartData = useMemo(() => {
-    const total = Object.values(distribution).reduce((acc, v) => acc + v, 0);
-    if (total === 0) return [];
-    return Object.entries(distribution).map(([name, value]) => ({
-      key: name,
-      value: Math.round((value / total) * 100),
-    }));
+    const values = Object.values(distribution);
+    const total = values.reduce((acc, v) => acc + v, 0);
+    if (total === 0 || isNaN(total)) return [];
+
+    return Object.entries(distribution)
+      .map(([name, value]) => {
+        const percentage = total > 0 ? (value / total) * 100 : 0;
+        return {
+          key: name,
+          value: isFinite(percentage) ? Math.round(percentage) : 0,
+        };
+      });
   }, [distribution]);
 
   const getChartData = (): ChartData => {
-    if (trends) return trends;
+    if (trends && trends.labels && trends.labels.length > 0 && trends.datasets && trends.datasets[0]?.data) {
+      // Sanitize data points
+      const sanitizedData: number[] = (trends.datasets[0].data || []).map((v: number) => isFinite(v) ? v : 0);
+
+      const labels = [...trends.labels];
+      const data = sanitizedData;
+
+      if (data.length === 0) {
+        return {
+          labels: ['No Data'],
+          datasets: [{ data: [0, 0] }],
+        };
+      }
+
+      if (data.length === 1) {
+        return {
+          labels: ['', labels[0]],
+          datasets: [{ data: [0, data[0]] }],
+        };
+      }
+      return {
+        ...trends,
+        datasets: [{ ...trends.datasets[0], data }]
+      };
+    }
     return {
-      labels: ['Loading...'],
-      datasets: [{ data: [0] }],
+      labels: ['No Data', ''],
+      datasets: [{ data: [0, 0] }],
     };
   };
 
   const getMiniChartData = (metric: string) => {
-    // For mini charts, we can use trends data if available, or static mocks for now
-    if (trends && activeMetricFilter === metric) {
-      return trends.datasets[0].data.slice(-5);
+    let data: number[] = [20, 45, 28, 80, 43];
+    if (trends && trends.datasets?.[0]?.data && activeMetricFilter === metric) {
+      data = trends.datasets[0].data.slice(-5);
     }
-    return [20, 45, 28, 80, 43];
+
+    // Sanitize data points
+    const sanitizedData = data.map((v: number) => isFinite(v) ? v : 0);
+
+    // Ensure at least 2 data points for react-native-chart-kit
+    if (sanitizedData.length === 0) return [0, 0];
+    if (sanitizedData.length === 1) return [0, sanitizedData[0]];
+    return sanitizedData;
   };
 
   const getDateRangeText = () => {
@@ -226,25 +263,27 @@ export default function Analytics({ className }: AnalyticsProps) {
               ))}
             </View>
 
-            <View className="mb-4 h-80 justify-center">
+            <View className="mb-4 flex-1 h-80 min-h-[320px] justify-center items-center w-full">
               {loading ? (
                 <ActivityIndicator size="large" color="#3B82F6" />
               ) : (
-                <RadarChart
-                  data={radarChartData}
-                  maxValue={30}
-                  levels={6}
-                  strokeColor={isDark ? '#59a6ff' : '#1976D2'}
-                  gridColor={isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)'}
-                  fillColor={isDark ? 'rgba(59,147,255,0.4)' : 'rgba(33,150,243,0.3)'}
-                  labelColor={isDark ? '#dfeeff' : '#1565C0'}
-                  labelFontSize={12}
-                  backgroundColor="transparent"
-                  animate
-                  animationDuration={600}
-                  style={{ flex: 1 }}
-                  onDataPointPress={setSelectedDataPoint}
-                />
+                <View className="w-full h-full flex-1 items-center justify-center">
+                  <RadarChart
+                    data={radarChartData}
+                    maxValue={30}
+                    levels={6}
+                    strokeColor={isDark ? '#59a6ff' : '#1976D2'}
+                    gridColor={isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)'}
+                    fillColor={isDark ? 'rgba(59,147,255,0.4)' : 'rgba(33,150,243,0.3)'}
+                    labelColor={isDark ? '#dfeeff' : '#1565C0'}
+                    labelFontSize={12}
+                    backgroundColor="transparent"
+                    animate
+                    animationDuration={600}
+                    style={{ flex: 1, width: '100%' }}
+                    onDataPointPress={setSelectedDataPoint}
+                  />
+                </View>
               )}
             </View>
 
@@ -260,9 +299,14 @@ export default function Analytics({ className }: AnalyticsProps) {
         </Card>
 
         {/* Heatmap Section */}
-        <Card className="rounded-2xl border border-border bg-card p-5">
+        <Card className="rounded-2xl border border-border bg-card p-1">
           <CardContent className="p-0">
-            <ContributionGraph data={heatmapData} />
+            <ContributionGraph
+              data={heatmapData}
+              numWeeks={12}
+              isRTL={true}
+              className="border-0 bg-transparent"
+            />
           </CardContent>
         </Card>
         {/* Metrics Section */}
@@ -276,7 +320,7 @@ export default function Analytics({ className }: AnalyticsProps) {
 
         {/* <BodyParameterChart /> */}
 
-        {/* <Card className="rounded-2xl border border-border bg-card p-4">
+        <Card className="rounded-2xl border border-border bg-card p-4">
           <CardContent className="space-y-6 p-0">
             <View className="items-center">
               <Text className="text-lg font-bold text-foreground">Total Activity</Text>
@@ -295,13 +339,13 @@ export default function Analytics({ className }: AnalyticsProps) {
               <View className="flex-row gap-4">
                 <MetricCard
                   title="Calories"
-                  value={summary ? summary.caloriesBurned.toLocaleString() : '0'}
+                  value={summary?.caloriesBurned != null ? summary.caloriesBurned.toLocaleString() : '0'}
                   icon={<FireIcon />}
                   chart={<MiniChart data={getMiniChartData('Calories')} isDark={isDark} />}
                 />
                 <MetricCard
                   title="Active Hours"
-                  value={summary ? summary.totalDuration.toString() : '0'}
+                  value={summary?.totalDuration != null ? summary.totalDuration.toString() : '0'}
                   icon={<ClockIcon className="text-foreground" />}
                   chart={<MiniChart data={getMiniChartData('Active Hours')} isDark={isDark} />}
                 />
@@ -310,21 +354,21 @@ export default function Analytics({ className }: AnalyticsProps) {
               <View className="flex-row gap-4">
                 <MetricCard
                   title="Workout"
-                  value={summary ? summary.totalWorkouts.toString() : '0'}
+                  value={summary?.totalWorkouts != null ? summary.totalWorkouts.toString() : '0'}
                   icon={<FireIcon />}
                   chart={<MiniChart data={getMiniChartData('Workout')} isDark={isDark} />}
                 />
                 <MetricCard
                   title="Goal Progress"
-                  value={summary ? `${summary.progressPercent}%` : '0%'}
+                  value={summary?.progressPercent != null ? `${summary.progressPercent}%` : '0%'}
                   icon={<Target className="text-foreground" />}
                   chart={<MiniChart data={getMiniChartData('Goal Progress')} isDark={isDark} />}
                 />
               </View>
             </View>
           </CardContent>
-        </Card> */}
-        {todayData && <TodayActivitySection data={todayData.todayActivity} />}
+        </Card>
+        {/* {todayData && <TodayActivitySection data={todayData.todayActivity} />} */}
       </View>
     </ScrollView>
   );

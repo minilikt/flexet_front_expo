@@ -52,13 +52,13 @@ export default function OnboardingScreen() {
     heightUnit: 'cm',
     height: 170,
     weightUnit: 'kg',
-    weight: 70,
+    weight: 60,
     goalWeight: 65,
-    waterIntake: 0,
+    waterIntake: 8,
     trainingLevel: '',
     preferences: '',
     workoutDays: [],
-    sleepHours: 7,
+    sleepHours: 8,
   });
 
   console.log('[DEBUG] Onboarding Rendering - Step:', currentStep, 'Data:', data);
@@ -101,22 +101,33 @@ export default function OnboardingScreen() {
       // TRIGGER COMBINED REGISTRATION HERE
       setLoading(true);
 
+      const calculateBMIValue = () => {
+        const heightInMeters = data.heightUnit === 'cm' ? data.height / 100 : data.height * 0.3048;
+        const weightInKg = data.weightUnit === 'kg' ? data.weight : data.weight * 0.453592;
+        const bmi = weightInKg / (heightInMeters * heightInMeters);
+        return parseFloat(bmi.toFixed(1));
+      };
+
       const onboardingPayload = {
         preferredName: data.preferredName,
         age: data.age,
         gender: data.gender === 'man' ? 'MALE' : 'FEMALE',
         height: data.heightUnit === 'feet' ? data.height * 30.48 : data.height,
         weight: data.weightUnit === 'kg' ? data.weight : data.weight * 0.453592,
+        bmi: calculateBMIValue(),
         targetWeight: data.weightUnit === 'kg' ? data.goalWeight : data.goalWeight * 0.453592,
         goal: getMappedGoal(data.goal),
         trainingLevel: getMappedLevel(data.trainingLevel),
-        workoutDays: data.workoutDays,
+        workoutDays: (data.workoutDays || [])
+          .filter((d) => d !== "I'm not sure")
+          .map((d) => d.toUpperCase()),
         sleepHours: data.sleepHours,
         waterDaily: data.waterIntake,
         // Also provide defaults for gym generation
         trainingDaysPerWeek: data.workoutDays.filter((d) => d !== "I'm not sure").length || 3,
         trainingEnvironment: data.preferences === 'home-workouts' ? 'HOME' : 'GYM',
       };
+
 
       try {
         console.log('[DEBUG] Completing registration with data:', onboardingPayload);

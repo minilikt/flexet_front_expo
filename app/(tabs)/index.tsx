@@ -159,7 +159,7 @@ export default function HomePage() {
                     /> */}
 
           {/* Weekly Activity */}
-          <WeeklyActivitySection data={homeData.streak} />
+          <WeeklyActivitySection data={homeData.weeklyActivity} />
 
           {/* Gyms Near You */}
           {/* <GymsSection gyms={homeData.gyms} onGymPress={(gymId) => { console.log('Gym pressed:', gymId); }} /> */}

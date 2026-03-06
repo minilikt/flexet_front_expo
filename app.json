@@ -17,14 +17,17 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.zendro.kora"
     },
     "android": {
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/flexet.png",
         "backgroundColor": "#000000"
-      }
+      },
+      "package": "com.zendro.kora",
+      "usesCleartextTraffic": true
     },
     "web": {
       "bundler": "metro",
@@ -36,6 +39,12 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "da823cb9-7b93-4f24-b8dc-7ed7de22e4dd"
+      }
     }
   }
 }

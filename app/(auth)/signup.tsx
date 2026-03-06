@@ -11,22 +11,90 @@ export default function SignUpScreen() {
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const { signUp } = useAuth();
+
+  const [nameError, setNameError] = React.useState('');
+  const [emailError, setEmailError] = React.useState('');
+  const [passwordError, setPasswordError] = React.useState('');
+  const [isEmailValidating, setIsEmailValidating] = React.useState(false);
+
+  const { signUp, checkEmailAvailability } = useAuth();
+
+  // Debounced email uniqueness check
+  React.useEffect(() => {
+    if (!email) {
+      setEmailError('');
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      setEmailError('Please enter a valid email address');
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setIsEmailValidating(true);
+      const isAvailable = await checkEmailAvailability(email);
+      setIsEmailValidating(false);
+
+      if (!isAvailable) {
+        setEmailError('This email is already registered');
+      } else {
+        setEmailError('');
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [email]);
+
+  const validate = () => {
+    let isValid = true;
+
+    if (!name.trim()) {
+      setNameError('Full name is required');
+      isValid = false;
+    } else {
+      setNameError('');
+    }
+
+    if (!email) {
+      setEmailError('Email is required');
+      isValid = false;
+    } else if (emailError && emailError !== 'Checking availability...') {
+      isValid = false;
+    }
+
+    if (password.length < 6) {
+      setPasswordError('Password must be at least 6 characters');
+      isValid = false;
+    } else {
+      setPasswordError('');
+    }
+
+    return isValid;
+  };
 
   const handleSignUp = async () => {
-    if (!email || !password) return;
+    if (!validate()) return;
+
     setIsSubmitting(true);
     try {
       await signUp(name, email, password);
     } catch (error: any) {
-      Alert.alert(
-        'Registration Failed',
-        error.response?.data?.message || 'Could not create account'
-      );
+      if (error.response?.status === 409) {
+        setEmailError('This email is already registered');
+      } else {
+        Alert.alert(
+          'Registration Failed',
+          error.response?.data?.message || 'Could not create account'
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const isFormValid = name && email && password && !emailError && !passwordError && !nameError && !isEmailValidating;
 
   return (
     <View className="flex-1 justify-center bg-background p-6">
@@ -41,40 +109,63 @@ export default function SignUpScreen() {
         </View>
 
         <View className="gap-y-4 pt-4">
-          <View className="gap-y-2">
+          <View className="gap-y-1">
             <Text className="text-sm font-medium">Full Name</Text>
             <Input
               placeholder="John Doe"
               value={name}
-              onChangeText={setName}
+              onChangeText={(text) => {
+                setName(text);
+                if (text) setNameError('');
+              }}
               editable={!isSubmitting}
+              className={nameError ? 'border-red-500' : ''}
             />
+            {nameError ? <Text className="text-xs text-red-500 mt-1">{nameError}</Text> : null}
           </View>
 
-          <View className="gap-y-2">
+          <View className="gap-y-1">
             <Text className="text-sm font-medium">Email</Text>
-            <Input
-              placeholder="name@example.com"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              editable={!isSubmitting}
-            />
+            <View>
+              <Input
+                placeholder="name@example.com"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                editable={!isSubmitting}
+                className={emailError ? 'border-red-500' : ''}
+              />
+              {isEmailValidating && (
+                <View className="absolute right-3 top-3">
+                  <Text className="text-[10px] text-blue-500 font-bold uppercase tracking-widest">Checking...</Text>
+                </View>
+              )}
+            </View>
+            {emailError ? <Text className="text-xs text-red-500 mt-1">{emailError}</Text> : null}
           </View>
 
-          <View className="gap-y-2">
+          <View className="gap-y-1">
             <Text className="text-sm font-medium">Password</Text>
             <Input
-              placeholder="Create a password"
+              placeholder="Create a password (min 6 chars)"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(text) => {
+                setPassword(text);
+                if (text.length >= 6) setPasswordError('');
+              }}
               secureTextEntry
               editable={!isSubmitting}
+              className={passwordError ? 'border-red-500' : ''}
             />
+            {passwordError ? <Text className="text-xs text-red-500 mt-1">{passwordError}</Text> : null}
           </View>
 
-          <Button className="mt-2" onPress={handleSignUp} disabled={isSubmitting}>
+          <Button
+            className="mt-2"
+            onPress={handleSignUp}
+            disabled={isSubmitting || !isFormValid}
+          >
             <Text>{isSubmitting ? 'Creating account...' : 'Sign Up'}</Text>
           </Button>
 

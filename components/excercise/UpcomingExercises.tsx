@@ -32,6 +32,9 @@ const UpcomingExercises: React.FC<UpcomingExercisesProps> = React.memo(
         tut: 'N/A',
         calories: '0 kcal',
         completed: exercise.completedSets === exercise.totalSets,
+        image: exercise.image,
+        instructions: exercise.instructions,
+        muscles: exercise.muscles,
       };
       setSelectedExercise(exerciseData);
       setIsDetailSheetVisible(true);

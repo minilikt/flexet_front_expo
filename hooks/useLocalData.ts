@@ -40,6 +40,13 @@ export function useLocalData() {
     [db]
   );
 
+  const getExerciseById = useCallback(
+    async (id: string) => {
+      return localDbService.getExerciseById(db, id);
+    },
+    [db]
+  );
+
   // Phase 1: Critical data getters
   const getPersonalRecords = useCallback(async () => {
     return localDbService.getAnalytics(db, 'personal_records');
@@ -92,8 +99,26 @@ export function useLocalData() {
     return localDbService.clearActiveWorkoutSession(db);
   }, [db]);
 
+  const updateActiveWorkoutState = useCallback(
+    async (state: any) => {
+      return localDbService.updateActiveWorkoutState(db, state);
+    },
+    [db]
+  );
+
+  const checkActiveSessionExpiry = useCallback(
+    async (timeoutHours?: number) => {
+      return localDbService.checkActiveSessionExpiry(db, timeoutHours);
+    },
+    [db]
+  );
+
   const getNextWorkoutSession = useCallback(async () => {
     return localDbService.getNextWorkoutSession(db);
+  }, [db]);
+
+  const getDailyActivityStats = useCallback(async () => {
+    return localDbService.getAllDailyActivities(db);
   }, [db]);
 
   return {
@@ -108,6 +133,7 @@ export function useLocalData() {
     getStreakData,
     getLastWorkout,
     getHeatmapData,
+    getDailyActivityStats,
     // Paused Workout
     getPausedWorkout,
     savePausedWorkout,
@@ -116,7 +142,10 @@ export function useLocalData() {
     getActiveWorkoutSession,
     saveActiveWorkoutSession,
     clearActiveWorkoutSession,
+    updateActiveWorkoutState,
+    checkActiveSessionExpiry,
     getNextWorkoutSession,
+    getExerciseById,
     sync,
   };
 }

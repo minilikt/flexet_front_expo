@@ -33,6 +33,8 @@ import { analyticsService } from '@/services/analyticsService';
 import { GradientText } from '@/components/ui/GradientText';
 import { useColorScheme } from 'nativewind';
 import LastWorkoutCard from '@/components/workout/LastWorkoutCard';
+import { startOfWeek, addDays, isSameDay, format } from 'date-fns';
+import { calculateStreak } from '@/utils/streakUtils';
 
 export interface WorkoutData {
   weeklyPlan: DayStatus[];
@@ -62,7 +64,8 @@ export interface WorkoutData {
   exercisesCompleted: ExerciseCardData[];
   weeklyActivity: {
     days: string[];
-    weeklyProgress: ('active' | 'scheduled' | 'none')[];
+    weeklyProgress: ('active' | 'scheduled' | 'rest' | 'none')[];
+    dailyVolumes?: number[];
   };
   categories: CategoryData[];
 }
@@ -129,6 +132,7 @@ const defaultWorkoutData: WorkoutData = {
   weeklyActivity: {
     days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
     weeklyProgress: ['none', 'none', 'none', 'none', 'none', 'none', 'none'],
+    dailyVolumes: [0, 0, 0, 0, 0, 0, 0],
   },
   categories: [
     { id: 'barbell', label: 'Barbell', icon: <BarbellIcon />, isActive: true },
@@ -151,7 +155,12 @@ export default function WorkoutScreen({
     sync,
     searchExercises,
     getPausedWorkout,
+    savePausedWorkout,
+    clearPausedWorkout,
     getActiveWorkoutSession,
+    checkActiveSessionExpiry,
+    getDailyActivityStats,
+    getNextWorkoutSession,
   } = useLocalData();
   const [searchText, setSearchText] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -201,17 +210,40 @@ export default function WorkoutScreen({
   useEffect(() => {
     async function loadData() {
       try {
-        const [localSummary, localPlans, localProfile, localTrends] = await Promise.all([
+        // --- 0. Pre-Flight Expiry Check ---
+        await checkActiveSessionExpiry(4);
+
+        // --- 1. Load Local Data ---
+        const [
+          localSummary,
+          localPlans,
+          localProfile,
+          localTrends,
+          localDailyStats,
+          localLastWorkout,
+          localNextSession,
+        ] = await Promise.all([
           getAnalytics('summary_Week'),
           getPlans(),
           getProfile(),
           analyticsService.getTrends('Workout', 'Week').catch(() => null),
+          getDailyActivityStats(),
+          getAnalytics('last_workout'),
+          getNextWorkoutSession(),
         ]);
 
         // Prioritize local data if anything is found
         if (localSummary || (localPlans && localPlans.length > 0)) {
           console.log('[WorkoutScreen] Loading from local cache');
-          processData(localSummary || {}, localPlans || [], localProfile, localTrends);
+          processData(
+            localSummary || {},
+            localPlans || [],
+            localProfile,
+            localTrends,
+            localDailyStats || [],
+            localLastWorkout,
+            localNextSession
+          );
           setIsInitialLoading(false);
         }
 
@@ -219,11 +251,22 @@ export default function WorkoutScreen({
         await sync();
 
         // 3. Refresh with Latest
-        const [remoteSummary, remotePlans, remoteProfile, remoteTrends] = await Promise.all([
+        const [
+          remoteSummary,
+          remotePlans,
+          remoteProfile,
+          remoteTrends,
+          remoteDailyStats,
+          remoteLastWorkout,
+          remoteNextSession,
+        ] = await Promise.all([
           getAnalytics('summary_Week'),
           getPlans(),
           getProfile(),
           analyticsService.getTrends('Workout', 'Week').catch(() => null),
+          getDailyActivityStats(),
+          getAnalytics('last_workout'),
+          getNextWorkoutSession(),
         ]);
 
         if (remoteSummary || remotePlans) {
@@ -232,7 +275,10 @@ export default function WorkoutScreen({
             remoteSummary || localSummary || {},
             remotePlans || localPlans || [],
             remoteProfile || localProfile,
-            remoteTrends || localTrends
+            remoteTrends || localTrends,
+            remoteDailyStats || localDailyStats || [],
+            remoteLastWorkout || localLastWorkout,
+            remoteNextSession || localNextSession
           );
         }
       } catch (error) {
@@ -240,40 +286,95 @@ export default function WorkoutScreen({
       } finally {
         setIsInitialLoading(false);
       }
-    }
+    } // Closing brace for loadData
 
-    function processData(summaryData: any, plansData: any, userData: any, trendsData: any) {
+    function processData(
+      summaryData: any,
+      plansData: any,
+      userData: any,
+      trendsData: any,
+      dailyStats: any[] = [],
+      lastWorkoutAnalytics: any = null,
+      nextSession: any = null
+    ) {
       summaryData = summaryData || {};
       plansData = plansData || [];
       const user = userData || {};
 
       // Calculate weekly progress states (M-S)
-      const dayNames = [
-        'Monday',
-        'Tuesday',
-        'Wednesday',
-        'Thursday',
-        'Friday',
-        'Saturday',
-        'Sunday',
-      ];
+      const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
       const workoutDays = user.workoutDays || [];
-      const workoutCounts = trendsData?.datasets?.[0]?.data || [0, 0, 0, 0, 0, 0, 0];
 
-      const weeklyProgress = dayNames.map((name, index) => {
-        if (workoutCounts[index] > 0) return 'active' as const;
-        if (workoutDays.includes(name)) return 'scheduled' as const;
-        return 'none' as const;
-      });
+      const weeklyProgress = Array(7)
+        .fill(0)
+        .map((_, index) => {
+          const dayDate = addDays(weekStart, index);
+          const dayName = format(dayDate, 'EEEE');
+          const dayNameShort = format(dayDate, 'EEE');
+          const dayNameLetter = format(dayDate, 'EEEEE');
+          const dayDateString = format(dayDate, 'yyyy-MM-dd');
+
+          // Check if there was activity on this day
+          const dayActivity = dailyStats.find((stat: any) => {
+            if (!stat.date) return false;
+            const statDateString =
+              typeof stat.date === 'string'
+                ? stat.date.substring(0, 10)
+                : format(stat.date, 'yyyy-MM-dd');
+            return dayDateString === statDateString && stat.workoutsCount > 0;
+          });
+
+          if (dayActivity) return 'active' as const;
+
+          // Flexible check for scheduled days
+          const isScheduled = workoutDays.some((d: string) => {
+            const normalized = d.toLowerCase();
+            return (
+              normalized === dayName.toLowerCase() ||
+              normalized === dayNameShort.toLowerCase() ||
+              normalized === dayNameLetter.toLowerCase()
+            );
+          });
+
+          if (isScheduled) return 'scheduled' as const;
+          return 'rest' as const;
+        });
+
+      const weeklyVolumes = Array(7)
+        .fill(0)
+        .map((_, index) => {
+          const dayDate = addDays(weekStart, index);
+          const dayDateString = format(dayDate, 'yyyy-MM-dd');
+          const dayActivity = dailyStats.find((stat: any) => {
+            if (!stat.date) return false;
+            const statDateString =
+              typeof stat.date === 'string'
+                ? stat.date.substring(0, 10)
+                : format(stat.date, 'yyyy-MM-dd');
+            return dayDateString === statDateString;
+          });
+          return dayActivity ? dayActivity.activeMinutes || 0 : 0;
+        });
+
+      // DYNAMIC STREAK
+      const currentStreak = calculateStreak(dailyStats, workoutDays);
 
       let lastWorkoutUpdates = {
-        streak: summaryData.streak || 0,
-        progress: summaryData.goalProgress ? Math.round(summaryData.goalProgress * 100) : 0,
-        exerciseCompleted: 0,
-        duration: '0 min',
-        caloriesBurned: '0 kcal',
-        weightLifted: '0 kg',
-        tutAccuracy: 'N/A',
+        streak: currentStreak,
+        progress: summaryData.goalProgress
+          ? Math.round(summaryData.goalProgress * 100)
+          : (lastWorkoutAnalytics?.progress ?? 0),
+        exerciseCompleted: lastWorkoutAnalytics?.exercisesCompleted ?? 0,
+        duration: lastWorkoutAnalytics?.duration ? `${lastWorkoutAnalytics.duration} min` : '0 min',
+        caloriesBurned: lastWorkoutAnalytics?.caloriesBurned
+          ? `${Math.round(lastWorkoutAnalytics.caloriesBurned)} kcal`
+          : '0 kcal',
+        weightLifted: lastWorkoutAnalytics?.weightLifted
+          ? `${Math.round(lastWorkoutAnalytics.weightLifted)} kg`
+          : '0 kg',
+        tutAccuracy: lastWorkoutAnalytics?.tutAccuracy
+          ? `${Math.round(lastWorkoutAnalytics.tutAccuracy * 100)}%`
+          : 'N/A',
       };
 
       let completedExercisesList: ExerciseCardData[] = [];
@@ -284,29 +385,12 @@ export default function WorkoutScreen({
         calories: 0,
       };
 
+      // Handle last session for "Exercises Completed" list AND fallback for lastWorkoutUpdates
       if (plansData && Array.isArray(plansData)) {
-        // Find active plan
         const activePlan = plansData.find((p: any) => p.status === 'ACTIVE') || plansData[0];
-
         if (activePlan) {
-          activePlanSummary = {
-            target: activePlan.goal || 'Workout',
-            exerciseCount: 0,
-            duration: 0,
-            calories: 0,
-          };
-
-          // Try to find the next session or first session
           const allSessions = activePlan.sessions || [];
-          const nextSession = allSessions.find((s: any) => !s.isCompleted) || allSessions[0];
-
-          if (nextSession) {
-            const exercises = nextSession.exercises || [];
-            activePlanSummary.exerciseCount = exercises.length;
-            activePlanSummary.duration = nextSession.durationMinutes || exercises.length * 5; // Fallback
-            activePlanSummary.calories = nextSession.calories || activePlanSummary.duration * 5;
-          }
-
+          // Filter sessions that have been completed
           const completedSessions = allSessions.filter((s: any) => s.completedAt || s.isCompleted);
           const lastSession =
             completedSessions.length > 0 ? completedSessions[completedSessions.length - 1] : null;
@@ -319,6 +403,13 @@ export default function WorkoutScreen({
             if (lastSession.exercises && Array.isArray(lastSession.exercises)) {
               exerciseCount = lastSession.exercises.length;
 
+              // Fallback for lastWorkoutUpdates if analytics are missing
+              if (!lastWorkoutAnalytics || !lastWorkoutAnalytics.id) {
+                lastWorkoutUpdates.exerciseCompleted = exerciseCount;
+                lastWorkoutUpdates.duration = `${duration} min`;
+                lastWorkoutUpdates.caloriesBurned = `${Math.round(lastSession.calories || duration * 7)} kcal`;
+              }
+
               completedExercisesList = lastSession.exercises.map((ex: any, idx: number) => {
                 const sets = ex.sets || [];
                 const setWeight = sets.reduce(
@@ -329,7 +420,7 @@ export default function WorkoutScreen({
 
                 const exDuration = Math.round((duration * 60) / (exerciseCount || 1));
                 const exCalories = Math.round(
-                  (lastSession.calories || duration * 5) / (exerciseCount || 1)
+                  (lastSession.calories || duration * 7) / (exerciseCount || 1)
                 );
 
                 return {
@@ -345,18 +436,29 @@ export default function WorkoutScreen({
                   completed: true,
                 };
               });
+
+              // Fallback for weightLifted if analytics missing
+              if (!lastWorkoutAnalytics || !lastWorkoutAnalytics.id) {
+                lastWorkoutUpdates.weightLifted = `${Math.round(totalWeight)} kg`;
+              }
             }
-
-            const calories = lastSession.calories || duration * 5;
-
-            lastWorkoutUpdates = {
-              ...lastWorkoutUpdates,
-              exerciseCompleted: exerciseCount,
-              duration: `${duration} min`,
-              caloriesBurned: `${Math.round(calories)} kcal`,
-              weightLifted: `${Math.round(totalWeight)} kg`,
-            };
           }
+        }
+      }
+
+      // USE NEXT SESSION FOR SUMMARY DATA
+      if (nextSession) {
+        activePlanSummary = {
+          target: nextSession.name || 'Next Workout',
+          exerciseCount: nextSession.exercises?.length || 0,
+          duration: nextSession.durationMinutes || (nextSession.exercises?.length || 0) * 5,
+          calories: nextSession.calories || (nextSession.durationMinutes || 0) * 5,
+        };
+      } else if (plansData && Array.isArray(plansData)) {
+        // Fallback for detecting plan intent if nextSession not provided/found
+        const activePlan = plansData.find((p: any) => p.status === 'ACTIVE') || plansData[0];
+        if (activePlan) {
+          activePlanSummary.target = activePlan.goal || activePlan.name || 'Workout';
         }
       }
 
@@ -380,6 +482,7 @@ export default function WorkoutScreen({
         weeklyActivity: {
           days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
           weeklyProgress: weeklyProgress,
+          dailyVolumes: weeklyVolumes,
         },
       }));
     }
@@ -402,47 +505,37 @@ export default function WorkoutScreen({
         console.log('[WorkoutScreen] Searching local cache...');
         const localResults = await searchExercises(debouncedSearch);
 
+        // Show local results immediately
         if (localResults && localResults.length > 0) {
-          console.log(`[WorkoutScreen] Found ${localResults.length} results in local cache`);
+          console.log(`[WorkoutScreen] Found ${localResults.length} local results`);
           setSearchResults(localResults);
-        } else {
-          console.log('[WorkoutScreen] No local results found');
         }
 
-        // 2. Fetch from remote
+        // 2. Fetch from remote in background
         console.log('[WorkoutScreen] Fetching from backend API...');
         const response = await api.get('/exercises', {
           params: { search: debouncedSearch },
         });
 
-        console.log('[WorkoutScreen] Backend response:', {
-          success: response.data?.success,
-          exerciseCount: response.data?.data?.exercises?.length || 0,
-          status: response.status,
-        });
-
         if (response.data?.success && response.data?.data?.exercises) {
           const remoteResults = response.data.data.exercises;
-          console.log(`[WorkoutScreen] Setting ${remoteResults.length} remote results`);
-          setSearchResults(remoteResults);
-        } else {
-          console.warn('[WorkoutScreen] Backend returned no exercises or invalid format');
+
+          // Merge results: Prioritize local, then add remote if not already in local
+          const localIds = new Set(localResults.map((r: any) => r.id));
+          const uniqueRemote = remoteResults.filter((r: any) => !localIds.has(r.id));
+
+          if (uniqueRemote.length > 0) {
+            console.log(`[WorkoutScreen] Merging ${uniqueRemote.length} new remote results`);
+            setSearchResults([...localResults, ...uniqueRemote]);
+          } else if (localResults.length === 0 && remoteResults.length > 0) {
+            setSearchResults(remoteResults);
+          }
         }
       } catch (error: any) {
-        console.error('[WorkoutScreen] Search failed:', {
-          message: error.message,
-          status: error.response?.status,
-          endpoint: '/exercises',
-          searchTerm: debouncedSearch,
-        });
-
-        // If remote fails, localResults (if any) are already set
-        if (!searchResults || searchResults.length === 0) {
-          console.log('[WorkoutScreen] Using local results as fallback');
-        }
+        console.error('[WorkoutScreen] Search failed:', error.message);
+        // Local results are already showing, no need to clear them
       } finally {
         setLoading(false);
-        console.log(`[WorkoutScreen] Search completed. Total results: ${searchResults.length}`);
       }
     }
 

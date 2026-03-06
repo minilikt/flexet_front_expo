@@ -1,7 +1,6 @@
 import React from 'react';
-import { View, Pressable, TextInput } from 'react-native';
+import { View, TouchableOpacity, TextInput, Text } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 import { ExerciseSet } from './ExerciseScreen';
 
@@ -20,8 +19,10 @@ const SetItem: React.FC<SetItemProps> = React.memo(({ set, status, onComplete, o
   const isCompleted = status === 'completed';
 
   return (
-    <Pressable
-      onPress={!isDisabled ? onComplete : undefined}
+    <TouchableOpacity
+      activeOpacity={0.7}
+      disabled={isDisabled}
+      onPress={onComplete}
       className={cn(
         "flex-row items-center justify-between py-3 rounded-2xl border mb-3",
         isCompleted ? "bg-primary border-primary" : "bg-card border-primary",
@@ -29,9 +30,6 @@ const SetItem: React.FC<SetItemProps> = React.memo(({ set, status, onComplete, o
         !isDisabled && !isCompleted && "shadow-md shadow-primary/20",
         isTablet ? "py-4 px-6" : "py-3 px-3"
       )}
-      style={({ pressed }) => [
-        pressed && !isDisabled && { opacity: 0.7, transform: [{ scale: 0.98 }] }
-      ]}
       accessible
       accessibilityLabel={`Set ${set.id}, ${set.weight} kg, ${set.reps} reps`}
       accessibilityRole="button"
@@ -102,7 +100,7 @@ const SetItem: React.FC<SetItemProps> = React.memo(({ set, status, onComplete, o
           )}>Reps</Text>
         </View>
       </View>
-    </Pressable>
+    </TouchableOpacity >
   );
 });
 

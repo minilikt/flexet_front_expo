@@ -73,20 +73,27 @@ export function ExerciseDetailSheetV3({
   const calories = exercise.calories || '120';
   const duration = exercise.duration || '60';
   const sets = exercise.exerciseCount || exercise.totalSets || '0';
-  const imageUrl = exercise.image || exercise.gifUrl || '';
-  
+  const imageUrlFallback = 'https://api.builder.io/api/v1/image/assets/TEMP/9b56fbbf630de01e3ea216c45355184a5e633abd?width=485';
+  const imageUrl = exercise.image || exercise.gifUrl || imageUrlFallback;
+  const imageDisplay = typeof imageUrl === 'string' ? { uri: imageUrl } : imageUrl;
+
+  // Extract muscles - prioritizing "primary_muscles" if they exist separately
+  const rawMuscles = exercise.primary_muscles || exercise.primaryMuscles || exercise.muscles || [];
+  const equipmentList = exercise.equipment?.map((e: any) => e.name || e).join(', ') || 'None';
 
   // Robust data processing for real-time hydration
-  const rawMuscles = exercise.muscles || [];
   const targetMuscles = Array.isArray(rawMuscles)
     ? rawMuscles
-        .map((m: any) => {
-          if (typeof m === 'string') return m;
-          // Handle { exerciseId, muscleId, role, muscle: { name } } structure
-          return m.muscle?.name || m.name || null;
-        })
-        .filter(Boolean)
+      .map((m: any) => {
+        if (typeof m === 'string') return m;
+        // Robust handling for various muscle data structures
+        return m.muscle?.name || m.name || m.muscle_name || m.display_name || null;
+      })
+      .filter(Boolean)
     : [];
+
+  // [DEBUG] ExerciseDetailSheetV3 data check
+  // console.log('[DEBUG] ExerciseDetailSheetV3 - Title:', title, 'Image:', imageUrl, 'Muscles:', targetMuscles);
 
   const rawInstructions = exercise.instructions || [];
   const instructionsList = Array.isArray(rawInstructions)
@@ -113,7 +120,7 @@ export function ExerciseDetailSheetV3({
           {/* Header Image Section */}
           <View className="relative h-64 w-full bg-zinc-900">
             <Image
-              source={imageUrl}
+              source={imageDisplay}
               style={{ width: '100%', height: '100%' }}
               contentFit="contain"
               transition={1000}
@@ -130,14 +137,14 @@ export function ExerciseDetailSheetV3({
                 className="rounded-full border border-white/20 bg-black/50 p-2">
                 <X size={24} color="#FFF" />
               </TouchableOpacity>
-              {showRemove  && (
-              <View className="rounded-full bg-primary px-3 py-1">
-                <TouchableOpacity onPress={onRemove}>
-                  <Text className="text-xs font-bold uppercase text-primary-foreground">
-                    Remove
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              {showRemove && (
+                <View className="rounded-full bg-primary px-3 py-1">
+                  <TouchableOpacity onPress={onRemove}>
+                    <Text className="text-xs font-bold uppercase text-primary-foreground">
+                      Remove
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
 
@@ -173,7 +180,7 @@ export function ExerciseDetailSheetV3({
             </View>
 
             {/* Muscle Info Section */}
-            <SectionHeader title="TARGET MUSCLES" icon={<Info size={16} />} />
+            <SectionHeader title="PRIMARY MUSCLES" icon={<Info size={16} />} />
             <View className="mb-8 flex-row flex-wrap gap-2">
               {targetMuscles.length > 0 ? (
                 targetMuscles.map((muscle: string) => (

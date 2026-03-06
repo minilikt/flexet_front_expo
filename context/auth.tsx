@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import { storage } from '@/lib/storage';
 import api from '@/lib/api';
 import { router } from 'expo-router';
@@ -11,6 +12,8 @@ interface User {
   userId: string;
   email: string;
   name?: string;
+  preferredName?: string;
+  workoutDays?: string[];
   avatar?: string;
   localAvatar?: string;
   goal?: string;
@@ -34,6 +37,7 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
   completeRegistration: (onboardingData: any) => Promise<void>;
+  checkEmailAvailability: (email: string) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -58,9 +62,55 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
   const db = useSQLiteContext();
 
+  const appState = useRef(AppState.currentState);
+  const lastSyncTime = useRef(0);
+
   useEffect(() => {
     checkAuth();
-  }, []);
+
+    // Listen for app state changes
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+
+    // Periodic sync every 15 minutes if active
+    const interval = setInterval(() => {
+      if (appState.current === 'active' && user) {
+        triggerAutomatedSync();
+      }
+    }, 15 * 60 * 1000);
+
+    return () => {
+      subscription.remove();
+      clearInterval(interval);
+    };
+  }, [user?.id]);
+
+  const handleAppStateChange = (nextAppState: AppStateStatus) => {
+    if (
+      appState.current.match(/inactive|background/) &&
+      nextAppState === 'active'
+    ) {
+      console.log('[auth] App has come to the foreground, processing sync queue...');
+      // Process outbox immediately on foreground
+      syncService.processSyncQueue(db).catch(err => {
+        console.warn('[auth] Immediate queue processing failed:', err);
+      });
+      triggerAutomatedSync();
+    }
+    appState.current = nextAppState;
+  };
+
+  const triggerAutomatedSync = async () => {
+    const now = Date.now();
+    // Throttle: don't sync more than once every 5 minutes automatically
+    if (now - lastSyncTime.current < 5 * 60 * 1000) return;
+
+    if (user) {
+      lastSyncTime.current = now;
+      syncService.syncAll(db, undefined, true).catch(err => {
+        console.warn('[auth] Automated sync failed:', err);
+      });
+    }
+  };
 
   async function checkAuth() {
     try {
@@ -135,9 +185,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(userData);
     await localDbService.saveUserProfile(db, userData);
 
+    console.log('[auth] Login successful, starting initial sync...');
     // Trigger initial sync before redirecting or during
     await performInitialSync();
 
+    console.log('[auth] Initial sync finished, redirecting to Dashboard');
     router.replace('/(tabs)');
   }
 
@@ -171,12 +223,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }));
       }, 200);
 
-      const response = await api.post('/auth/register', payload);
-      clearInterval(genInterval);
+      let response;
+      try {
+        response = await api.post('/auth/register', payload);
+      } finally {
+        clearInterval(genInterval);
+      }
 
       setRegistrationProgress((prev) => ({ ...prev, generation: 100, overall: 50 }));
 
       const { accessToken, refreshToken, user: userData } = response.data.data;
+
+      // Normalize workoutDays for UI consistency before initial save
+      if (userData.workoutDays) {
+        userData.workoutDays = userData.workoutDays.map((day: string) => {
+          const lower = day.toLowerCase();
+          return lower.charAt(0).toUpperCase() + lower.slice(1);
+        });
+      }
+
       await storage.setItem('accessToken', accessToken);
       await storage.setItem('refreshToken', refreshToken);
 
@@ -204,7 +269,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setRegistrationPhase('IDLE');
     } catch (error) {
       setRegistrationPhase('IDLE');
+      // Ensure any orphaned intervals are cleared
+      setRegistrationProgress({ generation: 0, sync: 0, overall: 0 });
       throw error;
+    }
+  }
+
+  async function checkEmailAvailability(email: string): Promise<boolean> {
+    try {
+      const response = await api.post('/auth/check-email', { email });
+      return response.data?.data?.available ?? response.data?.available ?? true;
+    } catch (error) {
+      console.error('[auth] Check email failed:', error);
+      return true; // Default to true if check fails
     }
   }
 
@@ -213,8 +290,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (token) {
       try {
         await api.post('/auth/logout', { token });
-      } catch (error) {
-        console.error('Logout failed on server', error);
+      } catch (error: any) {
+        if (error.response?.status === 404) {
+          console.info('[auth] Logout endpoint not found on server, proceeding with local logout');
+        } else {
+          console.warn('[auth] Logout failed on server:', error.message);
+        }
       }
     }
     await storage.deleteItem('accessToken');
@@ -238,6 +319,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signOut,
         refreshUser: checkAuth,
         completeRegistration,
+        checkEmailAvailability,
       }}>
       {children}
     </AuthContext.Provider>

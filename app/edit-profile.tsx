@@ -65,7 +65,9 @@ export default function ProfileEditScreen() {
     workoutDays: [] as string[],
     gender: 'Male',
     avatar: '',
+    bmi: '',
   });
+
 
   const [cropperVisible, setCropperVisible] = useState(false);
   const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
@@ -85,7 +87,7 @@ export default function ProfileEditScreen() {
           password: '********',
           email: data.email || '',
           phone: '', // Phone not in UserProfile type but keeping UI field
-          preferredName: data.name || '',
+          preferredName: data.preferredName || data.name || '',
           age: data.age?.toString() || '',
           dateOfBirth: '', // Not in UserProfile
           height: data.height?.toString() || '',
@@ -95,10 +97,12 @@ export default function ProfileEditScreen() {
           trainingLevel: data.trainingLevel || 'BEGINNER',
           goal: data.goal || 'STRENGTH',
           preference: data.activityLevel || 'Gym',
-          workoutDays: data.workoutDays || [],
+          workoutDays: (data.workoutDays || []).map((d: string) => d.charAt(0).toUpperCase() + d.slice(1).toLowerCase()),
           gender: data.gender || 'Male',
           avatar: data.avatar || '',
+          bmi: data.bmi?.toString() || '',
         });
+
       }
     } catch (error: any) {
       console.error('Failed to fetch profile', error);
@@ -107,6 +111,7 @@ export default function ProfileEditScreen() {
         setFields((prev) => ({
           ...prev,
           fullName: user.name || '',
+          preferredName: user.preferredName || user.name || '',
           email: user.email || '',
           age: user.age?.toString() || '',
           height: user.height?.toString() || '',
@@ -114,8 +119,11 @@ export default function ProfileEditScreen() {
           gender: user.gender || 'Male',
           goal: (user.goal as any) || 'STRENGTH',
           trainingLevel: (user.trainingLevel as any) || 'BEGINNER',
+          workoutDays: ((user as any).workoutDays || []).map((d: string) => d.charAt(0).toUpperCase() + d.slice(1).toLowerCase()),
           avatar: user.avatar || '',
+          bmi: (user as any).bmi?.toString() || '',
         }));
+
       }
     } finally {
       setLoading(false);
@@ -123,10 +131,15 @@ export default function ProfileEditScreen() {
   };
 
   useEffect(() => {
-    if (fields.gender === 'Male' && (fields.avatar === 'default_female' || !fields.avatar)) {
-      setFields((f) => ({ ...f, avatar: 'default_male' }));
-    } else if (fields.gender === 'Female' && (fields.avatar === 'default_male' || !fields.avatar)) {
-      setFields((f) => ({ ...f, avatar: 'default_female' }));
+    const gender = fields.gender?.toLowerCase() || '';
+    if (gender === 'male' || gender === 'man') {
+      if (fields.avatar === 'default_female' || !fields.avatar) {
+        setFields((f) => ({ ...f, avatar: 'default_male' }));
+      }
+    } else if (gender === 'female' || gender === 'woman') {
+      if (fields.avatar === 'default_male' || !fields.avatar) {
+        setFields((f) => ({ ...f, avatar: 'default_female' }));
+      }
     }
   }, [fields.gender]);
 
@@ -137,6 +150,7 @@ export default function ProfileEditScreen() {
       setSaving(true);
       const payload = {
         name: fields.fullName,
+        preferredName: fields.preferredName,
         age: Number(fields.age),
         gender: fields.gender,
         height: Number(fields.height),
@@ -144,17 +158,19 @@ export default function ProfileEditScreen() {
         goal: fields.goal,
         trainingLevel: fields.trainingLevel,
         activityLevel: fields.preference,
-        workoutDays: fields.workoutDays,
+        workoutDays: (fields.workoutDays || []).map((d) => d.toUpperCase()),
         avatar: fields.avatar,
+        bmi: Number(fields.bmi),
       };
+
 
       await updateProfile(payload);
       await refreshUser();
       Alert.alert('Success', 'Profile updated successfully!');
       router.back();
     } catch (error: any) {
-      console.error('Failed to update profile', error);
-      Alert.alert('Error', error.response?.data?.message || 'Failed to update profile');
+      console.error('Failed to update profile locally', error);
+      Alert.alert('Error', 'Failed to update profile');
     } finally {
       setSaving(false);
     }
@@ -381,9 +397,13 @@ export default function ProfileEditScreen() {
             contentContainerStyle={{ gap: 12, paddingHorizontal: 4 }}>
             {Object.entries(images)
               .filter(([key]) => {
-                if (fields.gender === 'Male') return key.startsWith('m') || key === 'default_male';
-                if (fields.gender === 'Female')
+                const gender = fields.gender?.toLowerCase() || '';
+                if (gender === 'male' || gender === 'man') {
+                  return key.startsWith('m') || key === 'default_male';
+                }
+                if (gender === 'female' || gender === 'woman') {
                   return key.startsWith('f') || key === 'default_female';
+                }
                 return true;
               })
               .map(([key, avatarImg]) => (
@@ -414,6 +434,14 @@ export default function ProfileEditScreen() {
         />
 
         <ThemeInput
+          label="Preferred Name"
+          value={fields.preferredName}
+          onChangeText={(val: string) => setFields((f) => ({ ...f, preferredName: val }))}
+          placeholder="Abe"
+          icon={User}
+        />
+
+        <ThemeInput
           label="Email"
           value={fields.email}
           onChangeText={(val: string) => setFields((f) => ({ ...f, email: val }))}
@@ -435,13 +463,28 @@ export default function ProfileEditScreen() {
             />
           </View>
           <View className="flex-1">
-            <ThemeInput
-              label="Gender"
-              value={fields.gender}
-              onChangeText={(val: string) => setFields((f) => ({ ...f, gender: val }))}
-              placeholder="Male"
-              icon={User}
-            />
+            <Text className="mb-2 px-1 text-base text-foreground">Gender</Text>
+            <View className="flex-row gap-2">
+              {['Male', 'Female'].map((g) => (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => setFields((f) => ({ ...f, gender: g }))}
+                  className={cn(
+                    'h-14 flex-1 items-center justify-center rounded-2xl border border-border bg-card',
+                    fields.gender?.toLowerCase() === g.toLowerCase() && 'border-primary bg-primary'
+                  )}>
+                  <Text
+                    className={cn(
+                      'font-semibold',
+                      fields.gender?.toLowerCase() === g.toLowerCase()
+                        ? 'text-primary-foreground'
+                        : 'text-foreground'
+                    )}>
+                    {g}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
         </View>
 

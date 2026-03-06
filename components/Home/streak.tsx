@@ -1,7 +1,6 @@
 import { View, Text } from 'react-native';
 import React from 'react';
 import { FireIcon } from '../icons';
-import { Progress } from '../ui/progress';
 import DayIndicator from './DayIndicator';
 
 interface StreakProps {

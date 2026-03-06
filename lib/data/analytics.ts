@@ -24,12 +24,12 @@ export const analyticsData = {
     // Trigger background sync first to update local DB
     await syncService.syncAll(db);
 
-    // Fetch fresh remote data points
+    // Fetch fresh remote data points and cache them back to SQLite
     const [summary, distribution, trends, heatmap] = await Promise.all([
-      analyticsService.getSummary(timeFilter),
-      analyticsService.getMuscleDistribution(timeFilter),
-      analyticsService.getTrends(metricFilter, timeFilter),
-      analyticsService.getHeatmapData(180),
+      analyticsService.getSummary(timeFilter, db),
+      analyticsService.getMuscleDistribution(timeFilter, db),
+      analyticsService.getTrends(metricFilter, timeFilter, db),
+      analyticsService.getHeatmapData(180, db),
     ]);
 
     return { summary, distribution, trends, heatmap };

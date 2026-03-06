@@ -18,19 +18,25 @@ import {
   Clock,
   Calendar,
   Trophy,
+  Cloud,
 } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { useFocusEffect } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { GradientText } from '@/components/ui/GradientText';
 import { useAuth } from '@/context/auth';
+import { profileData, type UserProfile } from '@/lib/data/profile';
 import { analyticsService, type ProfileSummary } from '@/services/analyticsService';
+import { dailyActivityService } from '@/services/dailyActivityService';
 import ProfileStat from '@/components/ProfileStat';
 import BestOfList from '@/components/Bestof';
+import { calculateBMI, getBMIStatus } from '@/utils/healthUtils';
 
 const { width } = Dimensions.get('window');
 
 import { useSQLiteContext } from 'expo-sqlite';
+
+import { calculateStreak } from '@/utils/streakUtils';
 
 export default function ProfileScreen() {
   const { width: screenWidth } = useWindowDimensions();
@@ -42,12 +48,20 @@ export default function ProfileScreen() {
   const isDarkMode = colorScheme === 'dark';
 
   const [summary, setSummary] = React.useState<ProfileSummary | null>(null);
+  const [streakData, setStreakData] = React.useState<any>(null);
+  const [localStats, setLocalStats] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
 
   const loadData = React.useCallback(async () => {
     try {
-      const data = await analyticsService.getProfileSummary(db);
+      const [data, streak, daily] = await Promise.all([
+        analyticsService.getProfileSummary(db),
+        analyticsService.getStreakData(db),
+        dailyActivityService.getAllDailyStats(db),
+      ]);
       setSummary(data);
+      setStreakData(streak);
+      setLocalStats(daily);
     } catch (error) {
       console.error('Failed to load profile summary:', error);
     } finally {
@@ -61,22 +75,51 @@ export default function ProfileScreen() {
     }, [loadData])
   );
 
+  // DYNAMIC STREAK CALCULATION
+  const dynamicStreak = React.useMemo(() => {
+    return calculateStreak(localStats, user?.workoutDays || []);
+  }, [localStats, user?.workoutDays]);
+
+  // OPTIMISTIC STATS CALCULATION
+  // We combine the (possibly stale) cached summary with any local data from today
+  // or recently completed workouts that might not be synced yet.
+  const realTimeStats = React.useMemo(() => {
+    if (!summary) return null;
+
+    // 1. Get Today's local data
+    const todayStr = new Date().toISOString().split('T')[0];
+    const todayLocal = localStats.find(s => s.date === todayStr);
+
+    // 2. Incremental logic:
+    // If backend summary is older than today (or doesn't reflect today), we add today's local.
+    // NOTE: This is a simplified heuristic. Ideally we'd compare workout IDs or sync markers.
+    const totalExercises = Number(summary.stats.totalExercises) + (todayLocal?.exercisesCount || 0);
+    const totalMins = (summary.stats.totalHours * 60) + (todayLocal?.activeMinutes || 0);
+    const totalWorkouts = Number(summary.stats.totalWorkouts) + (todayLocal?.workoutsCount || todayLocal?.workouts_count || 0);
+
+    return {
+      totalExercises,
+      totalHours: (totalMins / 60).toFixed(1),
+      totalWorkouts,
+    };
+  }, [summary, localStats]);
+
   const iconColor = '#0070f3'; // Closest to hsl(212 100% 47%)
 
   const completedStats = [
     {
       icon: <Dumbbell size={24} color={iconColor} />,
-      number: summary?.stats.totalExercises || '0',
+      number: String(realTimeStats?.totalExercises || summary?.stats.totalExercises || '0'),
       label: 'Exercises',
     },
     {
       icon: <Clock size={24} color={iconColor} />,
-      number: summary?.stats.totalHours || '0',
+      number: String(realTimeStats?.totalHours || summary?.stats.totalHours || '0'),
       label: 'Hours',
     },
     {
       icon: <Calendar size={24} color={iconColor} />,
-      number: summary?.stats.totalWorkouts || '0',
+      number: String(realTimeStats?.totalWorkouts || summary?.stats.totalWorkouts || '0'),
       label: 'Days',
     },
   ];
@@ -143,15 +186,20 @@ export default function ProfileScreen() {
                 <Edit size={20} className="text-primary-foreground" />
               </TouchableOpacity>
             </Link>
+            <Link href="/debug-storage" asChild>
+              <TouchableOpacity className="h-12 w-12 items-center justify-center rounded-full bg-primary">
+                <Cloud size={20} className="text-primary-foreground" />
+              </TouchableOpacity>
+            </Link>
           </View>
         </View>
 
         {/* Stats Card */}
         <ProfileStat
-          bmi={summary?.stats.bmi ?? 0}
-          bmiStatus={summary?.stats.bmiStatus ?? 'N/A'}
-          goalWeight={summary?.stats.goalWeight ?? 0}
-          currentStreak={summary?.stats.currentStreak ?? 0}
+          bmi={calculateBMI(user?.weight || 0, user?.height || 0)}
+          bmiStatus={getBMIStatus(calculateBMI(user?.weight || 0, user?.height || 0))}
+          goalWeight={user?.weight || 0} // Placeholder for goal weight if not in ProfileSummary
+          currentStreak={dynamicStreak}
         />
 
         {/* Completed Section */}

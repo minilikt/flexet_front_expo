@@ -27,6 +27,8 @@ export interface ExerciseData {
   sets: ExerciseSet[];
   totalSets: number;
   completedSets: number;
+  instructions?: string[];
+  muscles?: any[];
 }
 
 export interface UpcomingExercise {
@@ -35,6 +37,8 @@ export interface UpcomingExercise {
   image: string;
   totalSets: number;
   completedSets: number;
+  instructions?: string[];
+  muscles?: any[];
 }
 
 export interface WorkoutSession {

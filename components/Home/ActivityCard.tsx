@@ -40,8 +40,8 @@ export default function ActivityCard({
       <View className="gap-3">
         {/* Top Info */}
         <View className="flex-row items-center justify-between">
-          <View className="bg-primary/10 rounded-xl p-2.5">
-            <Icon size={20} className="text-primary" />
+          <View className="bg-primary rounded-xl p-2.5">
+            <Icon size={20} />
           </View>
           <Text className="text-muted-foreground text-[11px] font-bold uppercase tracking-wider">
             {title}

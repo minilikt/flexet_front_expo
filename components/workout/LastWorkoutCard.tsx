@@ -1,6 +1,7 @@
 import { View, Text, TouchableOpacity } from 'react-native'
 import React from 'react'
 import { Progress } from '../ui/progress';
+import { router } from 'expo-router';
 
 export default function LastWorkoutCard({title, workoutData, cardPadding, isTablet, visible}: {title: string, workoutData: any, cardPadding: number, isTablet: boolean, visible: boolean}) {
   return (
@@ -67,7 +68,7 @@ export default function LastWorkoutCard({title, workoutData, cardPadding, isTabl
 
         {visible && (
   <TouchableOpacity
-    onPress={() => { console.log('See full summary pressed'); }}
+    onPress={() => { router.push('/summary') }}
     className="h-[46px] rounded-[39px] bg-primary items-center justify-center"
   >
     <Text className="text-primary-foreground text-[17px] font-bold uppercase tracking-wide">

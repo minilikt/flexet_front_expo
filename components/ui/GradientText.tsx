@@ -1,11 +1,7 @@
 import React from 'react';
-import { View, StyleSheet, TextProps } from 'react-native';
-import Svg, {
-    Text as SvgText,
-    Defs,
-    LinearGradient,
-    Stop
-} from 'react-native-svg';
+import { View, Text, StyleSheet, TextProps } from 'react-native';
+import MaskedView from '@react-native-masked-view/masked-view';
+import { LinearGradient } from 'expo-linear-gradient';
 
 interface GradientTextProps extends TextProps {
     colors?: readonly [string, string, ...string[]];
@@ -15,8 +11,8 @@ interface GradientTextProps extends TextProps {
 }
 
 /**
- * A reusable component for rendering text with a linear gradient using SVG.
- * High compatibility with New Architecture (Fabric) and Expo 54.
+ * A reusable component for rendering text with a linear gradient.
+ * Uses MaskedView and Expo LinearGradient for high compatibility with Android and iOS.
  */
 export const GradientText = ({
     colors = ['#3B82F6', '#2DD4BF'],
@@ -24,51 +20,50 @@ export const GradientText = ({
     end = { x: 1, y: 0 },
     children,
     style,
-    center = true,
+    center = false,
     ...props
 }: GradientTextProps) => {
-    // Extract essential styles for SVG Text
-    const flattenedStyle = StyleSheet.flatten(style);
-    const fontSize = (flattenedStyle?.fontSize as number) || 24;
-    const fontWeight = flattenedStyle?.fontWeight || 'bold';
-
-    // Use fontSize as the container height to provide a reliable baseline anchor for flex layout
-    const height = fontSize + 6;
-
-    const textContent = typeof children === 'string' ? children : '';
-
     return (
-        <View style={[{ height, overflow: 'visible' }, style as any]}>
-            <Svg height={fontSize * 1.5} width="100%">
-                <Defs>
-                    <LinearGradient
-                        id="textGradient"
-                        x1={`${start.x * 100}%`}
-                        y1={`${start.y * 100}%`}
-                        x2={`${end.x * 100}%`}
-                        y2={`${end.y * 100}%`}
+        <MaskedView
+            maskElement={
+                <View style={styles.maskContainer}>
+                    <Text
+                        {...props}
+                        style={[
+                            style,
+                            { backgroundColor: 'transparent' },
+                            center && { textAlign: 'center' }
+                        ]}
                     >
-                        {colors.map((color, index) => (
-                            <Stop
-                                key={index}
-                                offset={`${(index / (colors.length - 1)) * 100}%`}
-                                stopColor={color}
-                            />
-                        ))}
-                    </LinearGradient>
-                </Defs>
-                <SvgText
-                    fill="url(#textGradient)"
-                    fontSize={fontSize}
-                    fontWeight={fontWeight}
-                    x={center ? "50%" : "0"}
-                    y={fontSize}
-                    textAnchor={center ? "middle" : "start"}
-                    alignmentBaseline="baseline"
+                        {children}
+                    </Text>
+                </View>
+            }
+        >
+            <LinearGradient
+                colors={colors as any}
+                start={start}
+                end={end}
+            >
+                <Text
+                    {...props}
+                    style={[
+                        style,
+                        { opacity: 0 },
+                        center && { textAlign: 'center' }
+                    ]}
                 >
-                    {textContent}
-                </SvgText>
-            </Svg>
-        </View>
+                    {children}
+                </Text>
+            </LinearGradient>
+        </MaskedView>
     );
 };
+
+const styles = StyleSheet.create({
+    maskContainer: {
+        backgroundColor: 'transparent',
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+});

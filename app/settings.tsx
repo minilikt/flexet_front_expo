@@ -13,7 +13,7 @@ import {
   Sun, Moon, Smartphone,
   Globe, Shield, Download, FileText,
   Info, HelpCircle, MessageCircle,
-  Trash2, LogOut
+  Trash2, LogOut, Database
 } from 'lucide-react-native';
 import {
   AlertDialog,
@@ -87,6 +87,12 @@ export default function SettingsScreen() {
       items: [
         {
           id: 9,
+          title: 'Storage Debugger',
+          onPress: () => router.push('/debug-storage'),
+          icon: Database
+        },
+        {
+          id: 10,
           title: 'Delete Account',
           danger: true,
           onPress: () => Alert.alert('Delete Account', 'Are you sure you want to delete your account?', [

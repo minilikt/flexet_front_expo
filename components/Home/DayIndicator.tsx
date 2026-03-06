@@ -13,24 +13,24 @@ export default function DayIndicator({ day, state, size, className }: DayIndicat
   const getStateClasses = () => {
     switch (state) {
       case 'active':
-        return 'bg-primary border border-primary shadow-xl shadow-primary';
+        return 'bg-primary border border-primary shadow-2xl shadow-primary';
       case 'scheduled':
-        return 'bg-background border border-primary shadow-xl shadow-primary';
+        return 'bg-transparent border border-primary shadow-2xl shadow-primary';
       case 'rest':
-        return 'bg-[#fff] border border-primary shadow-xl shadow-primary'; 
+        return 'bg-muted/20 border border-muted opacity-80 shadow-2xl shadow-primary';
       default:
-        return 'bg-transparent border border-muted';
+        return 'bg-transparent border border-muted/50';
     }
   };
 
   const getTextClasses = () => {
     switch (state) {
       case 'active':
-        return 'text-primary font-bold';
+        return 'text-white font-bold';
       case 'rest':
-        return 'text-primary font-bold';
+        return 'text-muted-foreground font-medium';
       case 'scheduled':
-        return 'text-secondary-foreground font-medium';
+        return 'text-primary font-bold';
       default:
         return 'text-muted-foreground font-medium';
     }
