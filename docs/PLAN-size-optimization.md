@@ -18,8 +18,8 @@ Reduce the app footprint by auditing assets, dependencies, and build configurati
 - Evaluate replacing `react-native-chart-kit`.
 
 ### Task 3: Build Refinement
-- Switch `eas.json` to `app-bundle` for production.
-- Add `babel-plugin-transform-remove-console`.
+- [/] Retain `apk` for production in `eas.json`.
+- [x] Add `babel-plugin-transform-remove-console`.
 
 ## Phase 3: Verification
 - Measure size using `react-native-bundle-visualizer`.
